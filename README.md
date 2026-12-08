@@ -32,6 +32,8 @@ wrote 33 row(s) to postgres://dev@localhost/app
 
 Before anything is written, Stunt measures the copy and issues a **certificate**: no dangling keys, no masked source value surviving anywhere (even inside free text), no unmasked column that looks personal, k-anonymity of the quasi-identifiers you name, valid formats, consistent masks, distributions kept. If a check fails, nothing is written and the exit code is 3, so a CI job stops the copy before it spreads.
 
+Coming from Neosync? See [docs/migrating-from-neosync.md](docs/migrating-from-neosync.md).
+
 Stunt is built on [trueup](https://github.com/onerkoray/trueup), the database diff and sync engine: its connectors read under one snapshot, its planner orders the writes.
 
 ## Install
