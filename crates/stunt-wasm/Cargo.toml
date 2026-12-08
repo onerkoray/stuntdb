@@ -1,0 +1,40 @@
+[package]
+name = "stunt-wasm"
+description = "Stunt in the browser: a masked, certified slice of a SQLite file without uploading it"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+stunt-cert.workspace = true
+stunt-core.workspace = true
+stunt-mask.workspace = true
+stunt-subset.workspace = true
+trueup-connect.workspace = true
+trueup-core.workspace = true
+trueup-plan.workspace = true
+trueup-sql.workspace = true
+
+[target.'cfg(target_family = "wasm")'.dependencies]
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+# SQLite for wasm32-unknown-unknown, with its host functions through wasm-bindgen.
+sqlite-wasm-rs = { version = "0.6", default-features = false, features = ["wasm-bindgen"] }
+chrono = { workspace = true, features = ["wasmbind"] }
+
+[dev-dependencies]
+rusqlite.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true
