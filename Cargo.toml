@@ -18,15 +18,15 @@ chrono = { version = "0.4", default-features = false, features = ["std", "clock"
 clap = { version = "4.5", features = ["derive", "env"] }
 futures-util = "0.3"
 hex = "0.4"
-hmac = "0.12"
+hmac = "0.13"
 rusqlite = { version = "0.43", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
-sha2 = "0.10"
+sha2 = "0.11"
 tempfile = "3"
 thiserror = "2"
 tokio = { version = "1", features = ["rt", "macros"] }
-toml = "0.9"
+toml = "1.2"
 tokio-postgres = "0.7"
 
 # trueup supplies connections, catalogs, write ordering and SQL rendering.
