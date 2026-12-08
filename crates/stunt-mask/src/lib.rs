@@ -10,7 +10,7 @@
 use std::fmt;
 use std::str::FromStr;
 
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use sha2::Sha256;
 use trueup_core::Value;
 
@@ -251,7 +251,7 @@ struct Stream {
 impl Stream {
     fn new(key: &[u8], domain: &str, input: &[u8]) -> Self {
         // `new_from_slice` accepts any key length for HMAC.
-        let mut mac = <HmacSha256 as Mac>::new_from_slice(key).unwrap_or_else(|_| unreachable!());
+        let mut mac = <HmacSha256 as KeyInit>::new_from_slice(key).unwrap_or_else(|_| unreachable!());
         mac.update(b"stunt/1\0");
         mac.update(domain.as_bytes());
         mac.update(b"\0");
@@ -468,6 +468,18 @@ mod tests {
 
     use super::*;
 
+    const GOLDEN: [&str; 9] = [
+        "0fc255778883",
+        "hana.kowalski.622155@example.com",
+        "Selin Korkmaz",
+        "+17 134 150 42 18",
+        "6801 3577 8271 2857",
+        "TR973932455877959434997734",
+        "21420905980",
+        "406bf86f84fc",
+        "1cd37305be00eb16fb0e9d1346c65db8",
+    ];
+
     fn m() -> Masker {
         Masker::new(b"0123456789abcdef0123").unwrap()
     }
@@ -516,6 +528,26 @@ mod tests {
         }
         assert!("hash:2".parse::<Rule>().is_err());
         assert!("phone".parse::<Rule>().is_err());
+    }
+
+    /// Masks are a promise across versions: a copy refreshed after an upgrade
+    /// must match the one made before it. These values must never change.
+    #[test]
+    fn masks_are_stable_across_releases() {
+        let m = Masker::new(b"stunt golden key 0001").unwrap();
+        let t = |rule: Rule, v: &str| text(m.apply(&rule, &Value::Text(v.into())).unwrap());
+        let got = [
+            m.key_id(),
+            t(Rule::Email, "ayse@example.org"),
+            t(Rule::FullName, "Ayşe Yılmaz"),
+            t(Rule::Digits, "+90 532 555 01 23"),
+            t(Rule::Luhn, "4111 1111 1111 1111"),
+            t(Rule::Iban, "TR330006100519786457841326"),
+            t(Rule::Tckn, "10000000146"),
+            t(Rule::Hash(12), "ayse"),
+            hex::encode(m.digest("ayse@example.org")),
+        ];
+        assert_eq!(got, GOLDEN, "{got:#?}");
     }
 
     #[test]
