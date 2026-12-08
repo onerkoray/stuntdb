@@ -1,10 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
 - Browser build (`stunt-wasm`, `web/`): subset, mask and certify a SQLite file in WebAssembly and download the masked copy; nothing leaves the machine. Deployed by `pages.yml` after a Node smoke test. The connector features are now split so the browser build carries SQLite only.
-
 - GitHub Action (`uses: onerkoray/stuntdb@…`): installs a verified release for the runner, runs `stunt run`, writes the job summary and exposes the exit code, certificate and report paths. Tested in CI on Linux, macOS and Windows with synthetic SQLite data.
+- Guide for moving from Neosync (`docs/migrating-from-neosync.md`); every TOML block in the docs is parsed by a test.
 
 ## 0.3.0
 
