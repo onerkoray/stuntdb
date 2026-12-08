@@ -6,9 +6,15 @@ use std::process::ExitCode;
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
 use serde::Serialize;
+use std::collections::BTreeMap;
 use stunt_core::Config;
 use stunt_mask::Masker;
-use stunt_subset::{Graph, MaskedColumnReport, SubsetStats, check_target, mask_slices, plan_masks, subset, to_plan};
+
+use stunt_cert::{Certificate, Inputs, Status, certify};
+use stunt_subset::{
+    Graph, MaskObservations, MaskedColumnReport, SubsetStats, check_target, mask_slices, plan_masks, sequence_resets,
+    subset, to_plan,
+};
 use trueup_connect::Connection;
 use trueup_plan::Endpoint;
 
@@ -48,7 +54,31 @@ struct RunArgs {
     /// Writes the run report as JSON.
     #[arg(long, value_name = "FILE")]
     report: Option<PathBuf>,
+    /// Writes the certificate as JSON (it is also part of the report).
+    #[arg(long, value_name = "FILE")]
+    certificate: Option<PathBuf>,
+    /// Writes the copy even when the certificate fails.
+    #[arg(long)]
+    ignore_certificate: bool,
 }
+
+/// Exit code when the certificate fails and nothing was written.
+const CERTIFICATE_FAILED: u8 = 3;
+
+#[derive(Debug)]
+struct CertificateFailed(Vec<&'static str>);
+
+impl std::fmt::Display for CertificateFailed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "certificate failed ({}); nothing was written. Fix the configuration or pass --ignore-certificate",
+            self.0.join(", ")
+        )
+    }
+}
+
+impl std::error::Error for CertificateFailed {}
 
 #[derive(Debug, Serialize)]
 struct Report {
@@ -62,6 +92,7 @@ struct Report {
     tables: Vec<TableReport>,
     masked: Vec<MaskedColumnReport>,
     stats: SubsetStats,
+    certificate: Certificate,
     written: Option<u64>,
 }
 
@@ -87,7 +118,11 @@ fn main() -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("stunt: {e:#}");
-            ExitCode::from(2)
+            if e.downcast_ref::<CertificateFailed>().is_some() {
+                ExitCode::from(CERTIFICATE_FAILED)
+            } else {
+                ExitCode::from(2)
+            }
         }
     }
 }
@@ -116,12 +151,31 @@ async fn run(args: RunArgs) -> Result<()> {
 
     source.begin_snapshot().await?;
     let (mut slices, stats) = subset(&mut source, &catalog, &graph, &config).await?;
+    let mut source_counts = BTreeMap::new();
+    for spec in &config.certificate.distribution {
+        let Some((table, column)) = stunt_core::split_column(spec) else { continue };
+        let Some(t) = catalog.tables.iter().position(|x| Some(x) == catalog.find(&table)) else { continue };
+        let Some(c) = catalog.tables[t].column_index(&column) else { continue };
+        let counts = source.value_counts(&catalog.tables[t], &column, 100).await?;
+        source_counts.insert((t, c), counts);
+    }
     source.end_snapshot().await?;
 
-    let masked_report = match &masker {
+    let (masked_report, observed) = match &masker {
         Some(m) => mask_slices(&catalog, &mask_plan, m, &mut slices)?,
-        None => Vec::new(),
+        None => (Vec::new(), MaskObservations::default()),
     };
+
+    let certificate = certify(&Inputs {
+        catalog: &catalog,
+        graph: &graph,
+        slices: &slices,
+        masks: &mask_plan,
+        observed: &observed,
+        masker: masker.as_ref(),
+        thresholds: &config.certificate,
+        source_counts: &source_counts,
+    });
 
     let tables: Vec<TableReport> = slices
         .iter()
@@ -132,6 +186,24 @@ async fn run(args: RunArgs) -> Result<()> {
         eprintln!("{:>10}  {}", t.rows, t.table);
     }
     eprintln!("{total:>10}  rows in {} table(s), {} read(s)", tables.len(), stats.reads);
+    for check in &certificate.checks {
+        let mark = match check.status {
+            Status::Pass => "pass",
+            Status::Warn => "WARN",
+            Status::Fail => "FAIL",
+            Status::Skipped => "skip",
+        };
+        eprintln!("{mark:>10}  {}: {}", check.name, check.summary);
+        for f in &check.findings {
+            let at = f.column.as_ref().map(|c| format!("{}.{c}", f.table)).unwrap_or_else(|| f.table.clone());
+            eprintln!("{:>10}  {at}: {} ({})", "", f.detail, f.count);
+        }
+    }
+    if let Some(path) = &args.certificate {
+        let json = serde_json::to_string_pretty(&certificate)?;
+        std::fs::write(path, json + "\n").with_context(|| format!("writing {}", path.display()))?;
+    }
+    let blocked = !certificate.passed && !args.ignore_certificate;
 
     let mut report = Report {
         format: "stunt.report/1",
@@ -143,8 +215,14 @@ async fn run(args: RunArgs) -> Result<()> {
         tables,
         masked: masked_report,
         stats,
+        certificate,
         written: None,
     };
+
+    if blocked {
+        write_report(args.report.as_deref(), &report)?;
+        return Err(CertificateFailed(report.certificate.failed().map(|c| c.name).collect()).into());
+    }
 
     if let (false, Some(url)) = (args.dry_run, target_url) {
         let mut target = Connection::open(&url).await?;
@@ -158,8 +236,13 @@ async fn run(args: RunArgs) -> Result<()> {
             Endpoint { engine: target.engine().to_owned(), display: target.display() },
             report.created_at.clone(),
         )?;
+        let resets = sequence_resets(&plan, &target_catalog, target.dialect());
         if let Some(path) = &args.script {
-            let sql = trueup_sql::render_script(&plan, target.dialect());
+            let mut sql = trueup_sql::render_script(&plan, target.dialect());
+            for r in &resets {
+                sql.push_str(&r.sql);
+                sql.push_str(";\n");
+            }
             std::fs::write(path, sql).with_context(|| format!("writing {}", path.display()))?;
             eprintln!("script written to {}", path.display());
         } else {
@@ -172,14 +255,21 @@ async fn run(args: RunArgs) -> Result<()> {
                     );
                 }
             }
-            let done = target.execute_plan(&plan).await?;
+            let dialect = target.dialect();
+            let mut statements = trueup_sql::render_plan(&plan, dialect);
+            statements.extend(resets);
+            let done = target.execute(&trueup_sql::prologue(&plan, dialect), &statements).await?;
             eprintln!("wrote {} row(s) to {}", done.rows, target.display());
             report.written = Some(done.rows);
         }
     }
 
-    if let Some(path) = &args.report {
-        let json = serde_json::to_string_pretty(&report)?;
+    write_report(args.report.as_deref(), &report)
+}
+
+fn write_report(path: Option<&std::path::Path>, report: &Report) -> Result<()> {
+    if let Some(path) = path {
+        let json = serde_json::to_string_pretty(report)?;
         std::fs::write(path, json + "\n").with_context(|| format!("writing {}", path.display()))?;
     }
     Ok(())

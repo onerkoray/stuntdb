@@ -1,8 +1,9 @@
 //! Turning the masked slice into a trueup plan of inserts.
 
 use trueup_connect::{Connection, KeyRange};
-use trueup_core::{Catalog, Profile, Table, TableName};
-use trueup_plan::{Endpoint, Plan, PlanColumn, TablePlan};
+use trueup_core::{Catalog, LogicalType, Profile, Table, TableName};
+use trueup_plan::{Endpoint, Plan, PlanColumn, StepKind, TablePlan};
+use trueup_sql::{Dialect, Statement};
 
 use crate::read::TableSlice;
 use crate::{Result, SubsetError};
@@ -87,4 +88,39 @@ pub fn to_plan(
     }
     let profile = if source.engine == target.engine { Profile::strict() } else { Profile::cross_engine() };
     Ok(Plan::build(source, target, profile, tables, target_catalog, created_at)?)
+}
+
+/// Statements that move PostgreSQL sequences (serial and identity columns)
+/// past the copied keys, so the application's next insert does not collide
+/// with a copied row. Other engines need none: SQLite and the rest take the
+/// next value from the table.
+pub fn sequence_resets(plan: &Plan, target_catalog: &Catalog, dialect: Dialect) -> Vec<Statement> {
+    if dialect != Dialect::Postgres {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    for tp in &plan.tables {
+        let Some(table) = target_catalog.find(&tp.table) else { continue };
+        let qualified = dialect.table(&table.name).replace('\'', "''");
+        for col in &table.columns {
+            if col.logical != LogicalType::Int || !tp.columns.iter().any(|c| c.name == col.name) {
+                continue;
+            }
+            let name = col.name.replace('\'', "''");
+            let ident = dialect.ident(&col.name);
+            out.push(Statement {
+                sql: format!(
+                    "DO $stunt$ DECLARE s text := pg_get_serial_sequence('{qualified}', '{name}'); \
+                     BEGIN IF s IS NOT NULL THEN \
+                     PERFORM setval(s, GREATEST((SELECT max({ident}) FROM {}), 1)); END IF; END $stunt$",
+                    dialect.table(&table.name)
+                ),
+                expected_rows: 0,
+                kind: StepKind::Update,
+                table: table.name.clone(),
+                verify: None,
+            });
+        }
+    }
+    out
 }

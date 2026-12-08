@@ -17,15 +17,18 @@ $ stunt run -c stunt.toml --report report.json
 2. Seçilen her satırın **üst satırları** her zaman eklenir; hiçbir yabancı anahtar boşa düşmez.
 3. Köklerin **alt satırları** `children` düzey derinliğe kadar eklenir: müşteri siparişleriyle gelir.
 4. **Maskeleme** biten dilimde yapılır. Anahtar bir sütundaki kural, ona başvuran her sütuna taşınır.
-5. **Yazma**, [trueup](https://github.com/onerkoray/trueup) planlayıcısıyla yapılır: eklemeler yabancı anahtarlara göre sıralanır, döngüler ertelenmiş kısıtlarla çözülür.
+5. **Sertifika** yazmadan önce kopyayı ölçer: kopuk anahtar, metin içinde bile kalmış kaynak değeri, maskelenmemiş kişisel veri görünümlü sütun (e-posta, telefon, kart, IBAN, TC Kimlik No), k-anonimlik, biçim geçerliliği, tutarlılık, dağılım sapması. Bir kontrol düşerse hiçbir şey yazılmaz, çıkış kodu 3 olur; CI'da kopya yayılmadan durur.
+6. **Yazma**, [trueup](https://github.com/onerkoray/trueup) planlayıcısıyla yapılır: eklemeler yabancı anahtarlara göre sıralanır, döngüler ertelenmiş kısıtlarla çözülür.
 
 Yapılandırma, kurallar ve rapor biçimi için [İngilizce README](README.md).
 
 ## Maskeleme kuralları
 
-`email`, `first_name`, `last_name`, `full_name`, `digits` (biçimi koruyarak rakamları değiştirir), `luhn` (geçerli kontrol hanesi), `iban` (ülke kodu korunur, kontrol haneleri yeniden hesaplanır), `hash`, `const:<metin>`, `null`, `keep`.
+`email`, `first_name`, `last_name`, `full_name`, `digits` (biçimi koruyarak rakamları değiştirir), `luhn` (geçerli kontrol hanesi), `iban` (ülke kodu korunur, kontrol haneleri yeniden hesaplanır), `tckn` (iki kontrol hanesi doğru, geçerli bir TC Kimlik No), `hash`, `const:<metin>`, `null`, `keep`.
 
 Aynı değer, aynı kural ve aynı anahtarla her zaman aynı sonuca döner. Anahtar olmadan eşleme yeniden üretilemez ve geri çevrilemez. Rapor anahtarın kendisini değil, yalnızca kimliğini (`key_id`) içerir.
+
+Sızıntı taraması kaynak değerlerini saklamaz; maskelenen orijinallerin anahtarlı özetlerini tutar ve kopyadaki hücreleri bunlarda arar. KVKK açısından: kopya yalnızca sertifika geçtiğinde oluşur ve sertifika kaynak verisi içermez.
 
 ## Motorlar
 

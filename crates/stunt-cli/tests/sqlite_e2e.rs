@@ -254,3 +254,84 @@ fn masking_a_key_carries_to_every_reference() {
         json["masked"].as_array().unwrap().iter().filter_map(|m| m["carried_from"].as_str()).collect();
     assert_eq!(carried.len(), 4, "orders, referred_by, audit_log and the virtual payment reference: {carried:?}");
 }
+
+fn run_with(cfg: &Path, target: &Path, extra: &[&str]) -> std::process::Output {
+    let target = format!("sqlite:{}", target.display());
+    let mut args = vec!["run", "-c", cfg.to_str().unwrap(), "--target", &target];
+    args.extend_from_slice(extra);
+    stunt(&args, "test key, long enough")
+}
+
+fn certificate(path: &Path) -> serde_json::Value {
+    serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
+}
+
+fn check<'a>(cert: &'a serde_json::Value, name: &str) -> &'a serde_json::Value {
+    cert["checks"].as_array().unwrap().iter().find(|c| c["name"] == name).unwrap()
+}
+
+#[test]
+fn the_certificate_blocks_unmasked_and_leaked_personal_data() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("source.db");
+    seed(&source);
+    // Free-text notes quoting an e-mail address, a phone number written
+    // differently, and a card number: every one must be caught.
+    Connection::open(&source)
+        .unwrap()
+        .execute_batch(
+            "UPDATE audit_log SET note = 'reset link sent to person3@real-mail.test' WHERE id = 3;
+             UPDATE audit_log SET note = 'called back on +90 (532) 555-00-06, no answer' WHERE id = 6;
+             UPDATE audit_log SET note = 'refund to card 4111-1111-1111-1111 approved' WHERE id = 9;",
+        )
+        .unwrap();
+    let cfg = config(dir.path(), &source);
+    let base = std::fs::read_to_string(&cfg).unwrap();
+
+    // 1. The notes travel with their customers: leaks. The name column is
+    //    left unmasked: unmasked personal data.
+    let leaky =
+        base.replace("skip = [\"audit_log\"]", "skip = []").replace("\"customer.full_name\" = \"full_name\"\n", "");
+    std::fs::write(&cfg, &leaky).unwrap();
+    let target = dir.path().join("t.db");
+    empty_target(&target);
+    let cert = dir.path().join("cert.json");
+    let out = run_with(&cfg, &target, &["--certificate", cert.to_str().unwrap()]);
+    assert_eq!(out.status.code(), Some(3), "{}", String::from_utf8_lossy(&out.stderr));
+    let c = certificate(&cert);
+    assert_eq!(c["passed"], false);
+    assert_eq!(check(&c, "leak_scan")["status"], "fail");
+    assert_eq!(check(&c, "leak_scan")["findings"][0]["column"], "note");
+    assert_eq!(check(&c, "leak_scan")["findings"][0]["count"], 3, "all three planted values");
+    assert_eq!(check(&c, "unmasked_pii")["status"], "fail");
+    assert_eq!(check(&c, "unmasked_pii")["findings"][0]["column"], "full_name");
+    assert!(!std::fs::read_to_string(&cert).unwrap().contains("real-mail"), "no source value in the certificate");
+    let t = Connection::open(&target).unwrap();
+    assert_eq!(count(&t, "SELECT count(*) FROM customer"), 0, "nothing written");
+
+    // 2. Masking the note and accepting the name column as a warning passes;
+    //    k-anonymity and drift are measured.
+    let fixed = leaky.replace("[mask.columns]\n", "[mask.columns]\n\"audit_log.note\" = \"null\"\n")
+        + "\n[certificate]\nunmasked_pii = \"warn\"\nk = 5\nquasi_identifiers = [\"customer.country\"]\ndistribution = [\"orders.placed\"]\n";
+    std::fs::write(&cfg, &fixed).unwrap();
+    let out = run_with(&cfg, &target, &["--certificate", cert.to_str().unwrap()]);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let c = certificate(&cert);
+    assert_eq!(c["passed"], true);
+    assert_eq!(check(&c, "unmasked_pii")["status"], "warn");
+    assert_eq!(check(&c, "k_anonymity")["status"], "pass");
+    assert_eq!(check(&c, "distribution")["status"], "pass");
+    for name in ["referential_integrity", "leak_scan", "format_validity", "consistency"] {
+        assert_eq!(check(&c, name)["status"], "pass", "{name}");
+    }
+
+    // 3. A k nobody can meet fails, and --ignore-certificate writes anyway.
+    std::fs::write(&cfg, fixed.replace("k = 5", "k = 50")).unwrap();
+    let again = dir.path().join("u.db");
+    empty_target(&again);
+    let out = run_with(&cfg, &again, &["--certificate", cert.to_str().unwrap()]);
+    assert_eq!(out.status.code(), Some(3));
+    assert_eq!(check(&certificate(&cert), "k_anonymity")["status"], "fail");
+    let out = run_with(&cfg, &again, &["--ignore-certificate"]);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+}

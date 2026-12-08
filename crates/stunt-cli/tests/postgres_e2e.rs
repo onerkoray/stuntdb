@@ -140,6 +140,19 @@ children = 0
     assert_eq!(kept.get::<_, String>(3), "3");
     assert_eq!(kept.get::<_, String>(4), "2020-01-04 06:00");
 
+    // Sequences moved past the copied keys: the application's next insert
+    // gets a fresh id instead of colliding with a copied row.
+    let max = one("SELECT max(id)::bigint FROM employee").await;
+    let next: i32 = dst
+        .query_one(
+            "INSERT INTO employee (department_id, email, hired, badge) VALUES (1, 'new@example.com', now(), gen_random_uuid()) RETURNING id",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert!(i64::from(next) > max, "next id {next} must follow the copied {max}");
+
     drop((src, dst));
     for db in [&src_db, &dst_db] {
         root.batch_execute(&format!("DROP DATABASE IF EXISTS {db} WITH (FORCE)")).await.unwrap();

@@ -24,7 +24,7 @@ pub enum MaskError {
     #[error("the masking key must be at least {MIN_KEY_LEN} bytes")]
     ShortKey,
     #[error(
-        "unknown mask rule `{0}` (expected keep, null, const:<text>, hash[:<len>], email, first_name, last_name, full_name, digits, luhn or iban)"
+        "unknown mask rule `{0}` (expected keep, null, const:<text>, hash[:<len>], email, first_name, last_name, full_name, digits, luhn, iban or tckn)"
     )]
     UnknownRule(String),
     #[error("rule `{rule}` cannot mask a {kind} value")]
@@ -60,6 +60,9 @@ pub enum Rule {
     /// Country code and spacing kept, the rest replaced, check digits
     /// recomputed so the result is a valid IBAN.
     Iban,
+    /// A valid Turkish identity number (T.C. Kimlik No): eleven digits,
+    /// first non-zero, both check digits correct.
+    Tckn,
 }
 
 impl Rule {
@@ -77,6 +80,7 @@ impl Rule {
             Rule::Digits => "digits",
             Rule::Luhn => "luhn",
             Rule::Iban => "iban",
+            Rule::Tckn => "tckn",
         }
     }
 
@@ -110,6 +114,7 @@ impl FromStr for Rule {
             ("digits", None) => Rule::Digits,
             ("luhn", None) => Rule::Luhn,
             ("iban", None) => Rule::Iban,
+            ("tckn", None) => Rule::Tckn,
             _ => return Err(MaskError::UnknownRule(s.to_owned())),
         };
         Ok(rule)
@@ -145,6 +150,15 @@ impl Masker {
             return Err(MaskError::ShortKey);
         }
         Ok(Self { key: key.to_vec() })
+    }
+
+    /// A keyed digest of a value, for checking that no source value
+    /// survives in a copy without keeping the values themselves.
+    pub fn digest(&self, text: &str) -> [u8; 16] {
+        let block = Stream::new(&self.key, "leak", text.as_bytes()).block();
+        let mut out = [0u8; 16];
+        out.copy_from_slice(&block[..16]);
+        out
     }
 
     /// A public name for the key: lets a report say which key masked a copy
@@ -201,6 +215,8 @@ impl Masker {
                 Ok(Value::Int(if *i < 0 { -n } else { n }))
             }
             (Rule::Iban, Value::Text(s)) => iban(s, &mut st).map(Value::Text),
+            (Rule::Tckn, Value::Text(_)) => text(tckn(&mut st)),
+            (Rule::Tckn, Value::Int(_)) => tckn(&mut st).parse().map(Value::Int).map_err(|_| unsupported()),
             _ => Err(unsupported()),
         }
     }
@@ -267,6 +283,12 @@ impl Stream {
     }
 }
 
+/// Whether `s` is a name the name rules can produce (so it proves nothing
+/// when it also appears in the source).
+pub fn is_generated_name(s: &str) -> bool {
+    s.split(' ').all(|part| FIRST.contains(&part) || LAST.contains(&part))
+}
+
 fn pick<'a>(st: &mut Stream, list: &[&'a str]) -> &'a str {
     list[st.below(list.len() as u64) as usize]
 }
@@ -314,6 +336,18 @@ fn luhn(s: String) -> String {
     String::from_utf8(out).unwrap_or_default()
 }
 
+fn tckn(st: &mut Stream) -> String {
+    let mut d: Vec<u32> = Vec::with_capacity(11);
+    d.push(1 + st.below(9) as u32);
+    for _ in 1..9 {
+        d.push(st.below(10) as u32);
+    }
+    let (c10, c11) = check::tckn_digits(&d);
+    d.push(c10);
+    d.push(c11);
+    d.iter().map(|&x| digit(u64::from(x))).collect()
+}
+
 fn iban(s: &str, st: &mut Stream) -> Result<String> {
     let bad = || MaskError::NotIban(s.to_owned());
     let compact: Vec<(usize, char)> = s.char_indices().filter(|(_, c)| !c.is_whitespace()).collect();
@@ -343,6 +377,75 @@ fn iban(s: &str, st: &mut Stream) -> Result<String> {
     chars[at(compact[2].0)] = digit(u64::from(check / 10));
     chars[at(compact[3].0)] = digit(u64::from(check % 10));
     Ok(chars.into_iter().collect())
+}
+
+/// Validators for the formats the rules produce, also used to spot
+/// personal data that was left unmasked.
+pub mod check {
+    /// Digits of `s` pass the Luhn check (13 to 19 digits).
+    pub fn luhn(s: &str) -> bool {
+        let d: Vec<u32> = s.chars().filter_map(|c| c.to_digit(10)).collect();
+        if !(13..=19).contains(&d.len()) || s.chars().any(|c| !(c.is_ascii_digit() || c == ' ' || c == '-')) {
+            return false;
+        }
+        let sum: u32 = d
+            .iter()
+            .rev()
+            .enumerate()
+            .map(|(i, &x)| {
+                if i % 2 == 1 {
+                    let y = x * 2;
+                    if y > 9 { y - 9 } else { y }
+                } else {
+                    x
+                }
+            })
+            .sum();
+        sum.is_multiple_of(10)
+    }
+
+    /// A well-formed IBAN with correct check digits.
+    pub fn iban(s: &str) -> bool {
+        let c: Vec<char> = s.chars().filter(|c| !c.is_whitespace()).collect();
+        if !(15..=34).contains(&c.len())
+            || !c[..2].iter().all(char::is_ascii_uppercase)
+            || !c[2..4].iter().all(char::is_ascii_digit)
+            || !c[4..].iter().all(|ch| ch.is_ascii_digit() || ch.is_ascii_uppercase())
+        {
+            return false;
+        }
+        let mut rem = 0u32;
+        for ch in c[4..].iter().chain(&c[..4]) {
+            let Some(v) = ch.to_digit(36) else { return false };
+            rem = if v >= 10 { (rem * 100 + v) % 97 } else { (rem * 10 + v) % 97 };
+        }
+        rem == 1
+    }
+
+    /// Check digits 10 and 11 of a Turkish identity number from its first nine.
+    pub(crate) fn tckn_digits(d: &[u32]) -> (u32, u32) {
+        let odd = d[0] + d[2] + d[4] + d[6] + d[8];
+        let even = d[1] + d[3] + d[5] + d[7];
+        let c10 = (odd * 7 + 10 * 9 - even) % 10;
+        let c11 = (d[..9].iter().sum::<u32>() + c10) % 10;
+        (c10, c11)
+    }
+
+    /// A valid Turkish identity number.
+    pub fn tckn(s: &str) -> bool {
+        let d: Vec<u32> = s.chars().filter_map(|c| c.to_digit(10)).collect();
+        d.len() == 11 && s.len() == 11 && d[0] != 0 && tckn_digits(&d[..9]) == (d[9], d[10])
+    }
+
+    /// `local@domain.tld` with no spaces.
+    pub fn email(s: &str) -> bool {
+        let Some((local, domain)) = s.split_once('@') else { return false };
+        !local.is_empty()
+            && !s.contains(char::is_whitespace)
+            && !domain.contains('@')
+            && domain.split('.').count() >= 2
+            && domain.split('.').all(|p| !p.is_empty())
+    }
 }
 
 const FIRST: &[&str] = &[
@@ -407,7 +510,8 @@ mod tests {
 
     #[test]
     fn rules_round_trip_through_text() {
-        for s in ["keep", "null", "const:n/a", "hash", "hash:8", "email", "full_name", "digits", "luhn", "iban"] {
+        for s in ["keep", "null", "const:n/a", "hash", "hash:8", "email", "full_name", "digits", "luhn", "iban", "tckn"]
+        {
             assert_eq!(s.parse::<Rule>().unwrap().to_string(), s);
         }
         assert!("hash:2".parse::<Rule>().is_err());
@@ -479,6 +583,26 @@ mod tests {
         assert_eq!(text(m().apply(&Rule::Hash(40), &v).unwrap()).len(), 40);
         let email = text(m().apply(&Rule::Email, &v).unwrap());
         assert!(email.ends_with("@example.com") && email.matches('.').count() == 3, "{email}");
+    }
+
+    #[test]
+    fn tckn_rule_and_validators() {
+        assert!(check::tckn("10000000146"));
+        assert!(!check::tckn("10000000147"));
+        for v in [Value::Text("12345678950".into()), Value::Int(98_765_432_108)] {
+            let out = m().apply(&Rule::Tckn, &v).unwrap();
+            let s = match out {
+                Value::Text(s) => s,
+                Value::Int(n) => n.to_string(),
+                _ => panic!(),
+            };
+            assert!(check::tckn(&s), "{s}");
+        }
+        assert!(check::luhn("4111 1111 1111 1111") && !check::luhn("4111 1111 1111 1112"));
+        assert!(check::iban("GB82 WEST 1234 5698 7654 32") && !check::iban("GB83 WEST 1234 5698 7654 32"));
+        assert!(check::email("a.b@example.com") && !check::email("a b@example.com") && !check::email("x@y"));
+        assert!(is_generated_name("Elif Kaya") && !is_generated_name("Koray Öner"));
+        assert_ne!(m().digest("x"), m().digest("y"));
     }
 
     #[test]

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0 (unreleased)
+
+- Certificate (`stunt.certificate/1`), computed before anything is written: referential integrity, leak scan over keyed digests (whole cells, and inside text for values with a digit or `@`, separators ignored), unmasked personal data by column name and values, k-anonymity of quasi-identifiers, format validity of masked values, mask consistency, distribution drift against source value counts.
+- A failing certificate writes nothing and exits with code 3; `--ignore-certificate` overrides, `--certificate FILE` writes it alone, the report embeds it. `[certificate]` sets thresholds; `unmasked_pii = "warn"` and `not_pii` relax detection.
+- New rule `tckn`: valid Turkish identity numbers. Validators for Luhn, IBAN, TCKN and e-mail are public in `stunt_mask::check`.
+- PostgreSQL serial and identity sequences are moved past the copied keys in the write transaction (and in `--script`).
+
 ## 0.1.0 (unreleased)
 
 - `stunt run`: reads a subset from roots (`where`, `limit`), follows parents to the top and children `follow.children` levels down, skips listed tables, honours `[[reference]]` keys the schema does not declare.
