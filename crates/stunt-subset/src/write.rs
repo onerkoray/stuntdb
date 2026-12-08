@@ -1,8 +1,9 @@
 //! Turning the masked slice into a trueup plan of inserts.
 
 use trueup_connect::{Connection, KeyRange};
+use trueup_core::row::{RowComparator, RowOutcome};
 use trueup_core::{Catalog, LogicalType, Profile, Table, TableName};
-use trueup_plan::{Endpoint, Plan, PlanColumn, StepKind, TablePlan};
+use trueup_plan::{Endpoint, Plan, PlanColumn, StepKind, TablePlan, Update};
 use trueup_sql::{Dialect, Statement};
 
 use crate::read::TableSlice;
@@ -183,4 +184,126 @@ pub fn cycle_guards(plan: &Plan, dialect: Dialect) -> (Vec<String>, Vec<Statemen
         Dialect::Postgres | Dialect::Sqlite => {}
     }
     (before, after)
+}
+
+/// What `--refresh` will change on the target.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RefreshCounts {
+    pub inserts: usize,
+    pub updates: usize,
+    pub deletes: usize,
+    pub unchanged: usize,
+}
+
+/// A copy without its generated columns: they are never written, so they
+/// are never compared either.
+fn written_columns(table: &Table) -> Table {
+    Table { columns: table.columns.iter().filter(|c| !c.generated).cloned().collect(), ..table.clone() }
+}
+
+fn key_text(key: &[trueup_core::Value]) -> String {
+    serde_json::to_string(key).unwrap_or_default()
+}
+
+/// Brings an existing copy up to date with a fresh slice, writing only the
+/// difference. Masks are deterministic, so a source row that did not change
+/// masks to the same values and costs nothing; rows that left the slice are
+/// deleted, rows that joined it inserted, changed rows updated in the
+/// columns that changed. Values are compared the way trueup compares them,
+/// so a copy across engines refreshes to zero changes when nothing moved.
+pub async fn refresh_plan(
+    target: &mut Connection,
+    source_catalog: &Catalog,
+    slices: &[TableSlice],
+    target_catalog: &Catalog,
+    source: Endpoint,
+    target_end: Endpoint,
+    created_at: String,
+) -> Result<(Plan, RefreshCounts)> {
+    // Every engine reads the copy under one snapshot (MySQL requires it).
+    target.begin_snapshot().await?;
+    let planned =
+        refresh_in_snapshot(target, source_catalog, slices, target_catalog, source, target_end, created_at).await;
+    let ended = target.end_snapshot().await;
+    let planned = planned?;
+    ended?;
+    Ok(planned)
+}
+
+async fn refresh_in_snapshot(
+    target: &mut Connection,
+    source_catalog: &Catalog,
+    slices: &[TableSlice],
+    target_catalog: &Catalog,
+    source: Endpoint,
+    target_end: Endpoint,
+    created_at: String,
+) -> Result<(Plan, RefreshCounts)> {
+    // Strict only where types are copied verbatim (PostgreSQL and SQLite to
+    // themselves). Elsewhere a created schema may widen a type (MySQL and SQL
+    // Server catalogs carry no precision), and a decimal's scale or a
+    // timestamp's precision must not read as a change.
+    let verbatim = source.engine == target_end.engine
+        && matches!(Dialect::from_engine(&source.engine), Some(Dialect::Postgres | Dialect::Sqlite));
+    let profile = if verbatim { Profile::strict() } else { Profile::cross_engine() };
+    let mut counts = RefreshCounts::default();
+    let mut tables = Vec::new();
+    for (t, src_full) in source_catalog.tables.iter().enumerate() {
+        let Ok(dst_full) = target_table(target_catalog, &src_full.name) else { continue };
+        let (src, dst) = (written_columns(src_full), written_columns(dst_full));
+        let cmp = RowComparator::new(&src, &dst, None, &profile)
+            .map_err(|e| SubsetError::Invalid(format!("cannot refresh {}: {e}", dst.name)))?;
+        let names = cmp.column_names();
+        let key_len = cmp.key_len();
+        // Slice rows, projected to the comparator's column order.
+        let full_positions: Vec<usize> = names.iter().filter_map(|n| src_full.column_index(n)).collect();
+        let fresh: Vec<Vec<trueup_core::Value>> = slices
+            .iter()
+            .find(|s| s.table == t)
+            .map(|s| s.rows.iter().map(|r| full_positions.iter().map(|&p| r[p].clone()).collect()).collect())
+            .unwrap_or_default();
+        let stream = target.scan(&dst, &names, key_len, &KeyRange::all()).await?;
+        let current: Vec<Vec<trueup_core::Value>> = futures_util::TryStreamExt::try_collect(stream).await?;
+        let mut by_key: std::collections::HashMap<String, usize> =
+            current.iter().enumerate().map(|(i, r)| (key_text(&cmp.key(r)), i)).collect();
+        let columns = names
+            .iter()
+            .filter_map(|n| dst.column(n))
+            .map(|c| PlanColumn {
+                name: c.name.clone(),
+                type_name: c.type_name.clone(),
+                identity_always: c.identity_always,
+            })
+            .collect();
+        let mut plan = TablePlan::new(dst.name.clone(), columns, key_len);
+        let mut failures = vec![0u64; names.len()];
+        for row in fresh {
+            match by_key.remove(&key_text(&cmp.key(&row))) {
+                None => plan.inserts.push(row),
+                Some(i) => match cmp.compare(&row, &current[i], &mut failures) {
+                    RowOutcome::Equal => counts.unchanged += 1,
+                    RowOutcome::Changed(changed) => {
+                        plan.updates.push(Update { old: current[i].clone(), new: row, changed })
+                    }
+                },
+            }
+        }
+        let mut gone: Vec<usize> = by_key.into_values().collect();
+        gone.sort_unstable();
+        plan.deletes = gone.into_iter().map(|i| current[i].clone()).collect();
+        counts.inserts += plan.inserts.len();
+        counts.updates += plan.updates.len();
+        counts.deletes += plan.deletes.len();
+        if !(plan.inserts.is_empty() && plan.updates.is_empty() && plan.deletes.is_empty()) {
+            tables.push(plan);
+        }
+    }
+    let checks_off = matches!(Dialect::from_engine(&target_end.engine), Some(Dialect::Mysql | Dialect::SqlServer));
+    let mut relaxed = target_catalog.clone();
+    if checks_off {
+        for fk in relaxed.tables.iter_mut().flat_map(|t| t.foreign_keys.iter_mut()) {
+            fk.deferrable = true;
+        }
+    }
+    Ok((Plan::build(source, target_end, profile, tables, &relaxed, created_at)?, counts))
 }

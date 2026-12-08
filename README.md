@@ -139,6 +139,16 @@ The target schema must exist (`pg_dump --schema-only` is enough), or pass `--cre
 
 PostgreSQL, MySQL, MariaDB, SQL Server and SQLite, in any direction: every one of the 25 ordered pairs is tested in CI on a schema with a foreign-key cycle, a self reference and a composite key. PostgreSQL and SQLite defer the cycle's constraints; MySQL, MariaDB and SQL Server cannot, so Stunt switches their checks off around the inserts and back on after them (SQL Server re-validates every constraint as it does). The target schema can exist already, or `--create-schema` creates the missing tables from the source: PostgreSQL to PostgreSQL and SQLite to SQLite keep the source's types; other pairs map each column to the target's nearest type, keeping lengths, precision and scale where the source catalog records them. Primary keys, unique constraints and foreign keys are recreated (deferrable where the target can defer); defaults, checks, indexes, triggers and identity properties are not, and generated columns are left out because their values would derive from unmasked inputs. Both modes are tested across all 25 pairs: 50 runs.
 
+## Refresh
+
+```console
+$ stunt run -c stunt.toml --refresh
+refresh: 2 insert(s), 1 update(s), 3 delete(s), 482 row(s) unchanged
+wrote 6 row(s) to postgres://dev@localhost/shop
+```
+
+`--refresh` updates an earlier copy in place instead of refusing a non-empty target: rows that joined the slice are inserted, rows that left it deleted, changed rows updated in the columns that changed, in one transaction ordered by the foreign keys. Masks are deterministic, so a source row that did not move masks to the same values and costs nothing; the refreshed copy is identical to a fresh one (tested), and a refresh with nothing to do writes nothing in every one of the 50 engine-pair runs. Use the same masking key as the first copy, or every masked row reads as changed.
+
 ## Report
 
 `--report report.json` records what was copied and masked:

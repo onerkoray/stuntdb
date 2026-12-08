@@ -44,6 +44,10 @@ Sızıntı taraması kaynak değerlerini saklamaz; maskelenen orijinallerin anah
 
 PostgreSQL, MySQL, MariaDB, SQL Server ve SQLite, her yönde: 25 sıralı motor çiftinin hepsi CI'da yabancı anahtar döngüsü, kendine başvuru ve bileşik anahtar içeren bir şemada sınanır. Hedef şema önceden var olabilir ya da `--create-schema` eksik tabloları kaynaktan oluşturur: anahtarlar ve yabancı anahtarlar korunur, tipler hedef motora eşlenir; varsayılan değerler, kontroller, indeksler ve hesaplanan sütunlar alınmaz.
 
+## Tazeleme
+
+`--refresh` önceki bir kopyayı yerinde günceller: dilime giren satırları ekler, çıkanları siler, değişenlerin yalnızca değişen sütunlarını günceller. Maskeler deterministik olduğu için değişmemiş satırlar hiçbir şey yazdırmaz; tazelenmiş kopya sıfırdan alınmış bir kopyayla birebir aynıdır. İlk kopyadaki maskeleme anahtarını kullanın.
+
 ## KVKK
 
 Maskelenmiş kopya **anonim değil, takma adlandırılmıştır**: anahtarı elinde tutan, bilinen bir değerin maskesini yeniden hesaplayabilir; maskelenmemiş sütunlar da bir kişiyi belirleyebilir. Kopya kişisel veri olmaya devam eder ve her sertifika bunu `classification` alanına yazar. Stunt telemetri göndermez, anahtar rapora, sertifikaya veya hata mesajına yazılmaz.

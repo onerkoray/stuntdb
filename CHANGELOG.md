@@ -2,6 +2,8 @@
 
 ## 0.3.0 (unreleased)
 
+- `--refresh`: updates an earlier copy in place with only the difference (inserts, column-level updates, deletes) in one foreign-key-ordered transaction, compared the way trueup compares rows. A refreshed copy equals a fresh one; with nothing changed, every engine pair refreshes to zero writes. The report gains a `refresh` section.
+
 - `--create-schema`: creates source tables missing from the target. Same-engine PostgreSQL and SQLite keep the source's types; other pairs map logical types, keeping recorded lengths, precision and scale. Keys, unique constraints and foreign keys (deferrable where possible) are recreated; generated columns are left out and never copied, since they derive from unmasked inputs. Works with `--script`. Conformance now runs every pair twice, into a hand-made and a created schema: 50 runs.
 - `target_schemas`: where to look for target tables; defaults to `schemas` on the same engine, else the target's default schema.
 

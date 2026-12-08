@@ -22,7 +22,9 @@ pub use graph::{Edge, Graph};
 pub use mask::{MaskObservations, MaskPlan, MaskedColumnReport, compact, mask_slices, plan_masks};
 pub use read::{SubsetStats, TableSlice, subset};
 pub use schema::{create_tables, created_name, map_type, plan_tables, render_ddl};
-pub use write::{TargetCheck, check_target, cycle_guards, sequence_resets, target_table, to_plan};
+pub use write::{
+    RefreshCounts, TargetCheck, check_target, cycle_guards, refresh_plan, sequence_resets, target_table, to_plan,
+};
 
 use trueup_core::TableName;
 

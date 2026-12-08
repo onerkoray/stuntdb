@@ -13,7 +13,7 @@ use stunt_mask::Masker;
 use stunt_cert::{Certificate, Inputs, Status, certify};
 use stunt_subset::{
     Graph, MaskObservations, MaskedColumnReport, SubsetStats, check_target, cycle_guards, mask_slices, plan_masks,
-    plan_tables, render_ddl, sequence_resets, subset, target_table, to_plan,
+    plan_tables, refresh_plan, render_ddl, sequence_resets, subset, target_table, to_plan,
 };
 use trueup_connect::Connection;
 use trueup_plan::Endpoint;
@@ -49,8 +49,12 @@ struct RunArgs {
     #[arg(long, conflicts_with = "script")]
     dry_run: bool,
     /// Writes into target tables that already hold rows.
-    #[arg(long)]
+    #[arg(long, conflicts_with = "refresh")]
     append: bool,
+    /// Updates an earlier copy in place: inserts rows that joined the
+    /// slice, updates changed ones, deletes rows that left it.
+    #[arg(long)]
+    refresh: bool,
     /// Creates source tables missing from the target (types mapped across
     /// engines; keys and foreign keys kept; no defaults, checks or indexes).
     #[arg(long)]
@@ -97,7 +101,17 @@ struct Report {
     masked: Vec<MaskedColumnReport>,
     stats: SubsetStats,
     certificate: Certificate,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    refresh: Option<RefreshReport>,
     written: Option<u64>,
+}
+
+#[derive(Debug, Serialize)]
+struct RefreshReport {
+    inserts: usize,
+    updates: usize,
+    deletes: usize,
+    unchanged: usize,
 }
 
 #[derive(Debug, Serialize)]
@@ -221,6 +235,7 @@ async fn run(args: RunArgs) -> Result<()> {
         masked: masked_report,
         stats,
         certificate,
+        refresh: None,
         written: None,
     };
 
@@ -254,14 +269,33 @@ async fn run(args: RunArgs) -> Result<()> {
                 }
             }
         }
-        let plan = to_plan(
-            &catalog,
-            &slices,
-            &target_catalog,
-            Endpoint { engine: source.engine().to_owned(), display: source.display() },
-            Endpoint { engine: target.engine().to_owned(), display: target.display() },
-            report.created_at.clone(),
-        )?;
+        let source_end = Endpoint { engine: source.engine().to_owned(), display: source.display() };
+        let target_end = Endpoint { engine: target.engine().to_owned(), display: target.display() };
+        let plan = if args.refresh {
+            let (plan, counts) = refresh_plan(
+                &mut target,
+                &catalog,
+                &slices,
+                &target_catalog,
+                source_end,
+                target_end,
+                report.created_at.clone(),
+            )
+            .await?;
+            eprintln!(
+                "refresh: {} insert(s), {} update(s), {} delete(s), {} row(s) unchanged",
+                counts.inserts, counts.updates, counts.deletes, counts.unchanged
+            );
+            report.refresh = Some(RefreshReport {
+                inserts: counts.inserts,
+                updates: counts.updates,
+                deletes: counts.deletes,
+                unchanged: counts.unchanged,
+            });
+            plan
+        } else {
+            to_plan(&catalog, &slices, &target_catalog, source_end, target_end, report.created_at.clone())?
+        };
         let dialect = target.dialect();
         let (guard_before, mut after) = cycle_guards(&plan, dialect);
         after.extend(sequence_resets(&plan, &target_catalog, dialect));
@@ -275,7 +309,7 @@ async fn run(args: RunArgs) -> Result<()> {
             std::fs::write(path, sql).with_context(|| format!("writing {}", path.display()))?;
             eprintln!("script written to {}", path.display());
         } else {
-            if !args.append {
+            if !args.append && !args.refresh {
                 let check = check_target(&mut target, &target_catalog, &catalog, &slices).await?;
                 if let Some((table, rows)) = check.nonempty.first() {
                     bail!(
