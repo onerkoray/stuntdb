@@ -33,10 +33,10 @@ tiberius = { version = "0.13", default-features = false, features = ["tds73", "r
 tokio-util = { version = "0.7", features = ["compat"] }
 
 # trueup supplies connections, catalogs, write ordering and SQL rendering.
-trueup-core = { git = "https://github.com/onerkoray/trueup", rev = "4217aa8bfa008a1ccf3d9422c18f83e029386062" }
-trueup-plan = { git = "https://github.com/onerkoray/trueup", rev = "4217aa8bfa008a1ccf3d9422c18f83e029386062" }
-trueup-sql = { git = "https://github.com/onerkoray/trueup", rev = "4217aa8bfa008a1ccf3d9422c18f83e029386062" }
-trueup-connect = { git = "https://github.com/onerkoray/trueup", rev = "4217aa8bfa008a1ccf3d9422c18f83e029386062", default-features = false, features = ["sqlite"] }
+trueup-core = { git = "https://github.com/onerkoray/trueup", rev = "54a6e2bbe74191c6db5c0f27783d39709a3aceb2" }
+trueup-plan = { git = "https://github.com/onerkoray/trueup", rev = "54a6e2bbe74191c6db5c0f27783d39709a3aceb2" }
+trueup-sql = { git = "https://github.com/onerkoray/trueup", rev = "54a6e2bbe74191c6db5c0f27783d39709a3aceb2" }
+trueup-connect = { git = "https://github.com/onerkoray/trueup", rev = "54a6e2bbe74191c6db5c0f27783d39709a3aceb2", default-features = false, features = ["sqlite"] }
 
 stunt-core = { path = "crates/stunt-core", version = "0.4.0" }
 stunt-mask = { path = "crates/stunt-mask", version = "0.4.0" }

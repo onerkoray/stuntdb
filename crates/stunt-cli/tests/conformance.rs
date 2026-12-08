@@ -290,6 +290,14 @@ async fn every_engine_pair() {
 [[root]]
 table = "assign"
 where = "code = 'P2'"
+# All twelve match; the limit still runs as SQL on every engine, over a
+# composite key.
+limit = 12
+
+[[root]]
+table = "proj"
+where = "code = 'P2'"
+limit = 1
 
 [follow]
 children = 0

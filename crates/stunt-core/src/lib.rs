@@ -312,7 +312,7 @@ mod tests {
         let masked = c.masked_columns().unwrap();
         assert_eq!(masked.len(), 3);
         assert_eq!(masked[0].table, TableName::parse("customer"));
-        assert_eq!(masked[0].rule, Rule::Email);
+        assert_eq!(masked[0].rule, Rule::Email(6));
     }
 
     /// Every TOML block in the docs and README must parse.

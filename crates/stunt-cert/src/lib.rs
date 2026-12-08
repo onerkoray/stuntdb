@@ -8,6 +8,7 @@
 //! | `unmasked_pii` | an unmasked column looks personal by name or by its values |
 //! | `k_anonymity` | more than `max_below_k` of rows share their quasi-identifiers with fewer than `k-1` others |
 //! | `format_validity` | a masked card, IBAN, identity number or e-mail fails its own validation |
+//! | `uniqueness` | masking made two rows equal on a primary key or unique constraint |
 //! | `consistency` | one source value got two different masks under one rule |
 //! | `distribution` | a listed column's value shares drift more than `max_drift` from the source |
 //!
@@ -157,6 +158,7 @@ pub fn certify(inputs: &Inputs<'_>) -> Certificate {
         unmasked_pii(inputs),
         k_anonymity(inputs),
         format_validity(inputs),
+        uniqueness(inputs),
         consistency(inputs),
         distribution(inputs),
     ];
@@ -396,7 +398,7 @@ fn format_validity(i: &Inputs<'_>) -> Check {
             Rule::Luhn => |s| s.chars().filter(char::is_ascii_digit).count() < 13 || check::luhn(s),
             Rule::Iban => check::iban,
             Rule::Tckn => check::tckn,
-            Rule::Email => check::email,
+            Rule::Email(_) => check::email,
             _ => continue,
         };
         let mut bad = 0;
@@ -425,6 +427,51 @@ fn format_validity(i: &Inputs<'_>) -> Check {
         name: "format_validity",
         status: verdict(&findings, Status::Fail),
         summary: format!("{checked} masked value(s) validated"),
+        findings,
+    }
+}
+
+/// Masks are a hash at heart: two different source values can land on the
+/// same masked value. On a key or unique column that would fail the write
+/// (or, without the constraint on the target, silently merge two people).
+fn uniqueness(i: &Inputs<'_>) -> Check {
+    let mut findings = Vec::new();
+    let mut checked = 0;
+    for slice in i.slices {
+        let table = &i.catalog.tables[slice.table];
+        let sets = std::iter::once(&table.primary_key).chain(&table.unique).filter(|cols| !cols.is_empty());
+        for cols in sets {
+            let positions: Vec<usize> = cols.iter().filter_map(|c| table.column_index(c)).collect();
+            if !positions.iter().any(|&c| i.masks.rules.contains_key(&(slice.table, c))) {
+                continue;
+            }
+            checked += 1;
+            let mut seen = HashSet::new();
+            let mut duplicates = 0u64;
+            for row in &slice.rows {
+                let vals: Vec<&Value> = positions.iter().map(|&c| &row[c]).collect();
+                // NULLs never collide under SQL's unique rules.
+                if vals.iter().any(|v| matches!(v, Value::Null)) {
+                    continue;
+                }
+                if !seen.insert(key(&vals)) {
+                    duplicates += 1;
+                }
+            }
+            if duplicates > 0 {
+                findings.push(Finding {
+                    table: table.name.to_string(),
+                    column: Some(cols.join(", ")),
+                    detail: "masked values collide on a unique key; use a longer mask (email:12, hash:32)".into(),
+                    count: duplicates,
+                });
+            }
+        }
+    }
+    Check {
+        name: "uniqueness",
+        status: verdict(&findings, Status::Fail),
+        summary: format!("{checked} masked unique key(s) checked for collisions"),
         findings,
     }
 }

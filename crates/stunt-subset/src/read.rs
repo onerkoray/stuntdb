@@ -7,6 +7,7 @@ use serde::Serialize;
 use stunt_core::Config;
 use trueup_connect::{Connection, KeyRange};
 use trueup_core::{Catalog, Table, TableName, Value};
+use trueup_sql::Dialect;
 
 use crate::Result;
 use crate::graph::{Graph, column_indices, table_index};
@@ -110,6 +111,24 @@ fn scan_columns(table: &Table, key: &[usize]) -> (Vec<String>, Vec<usize>) {
     (names, back)
 }
 
+/// A predicate keeping the first `limit` rows by key that match `filter`,
+/// so the database stops reading there instead of streaming every match.
+/// Written as a correlated `EXISTS` over a derived table: that shape works on
+/// every engine, composite keys included (SQL Server has no row-value `IN`,
+/// MySQL no `LIMIT` inside an `IN` subquery).
+fn limited(dialect: Dialect, table: &Table, key: &[usize], filter: Option<&str>, limit: usize) -> String {
+    let name = dialect.table(&table.name);
+    let cols: Vec<String> = key.iter().map(|&c| dialect.ident(&table.columns[c].name)).collect();
+    let list = cols.join(", ");
+    let filter = filter.map(|f| format!(" WHERE ({f})")).unwrap_or_default();
+    let inner = match dialect {
+        Dialect::SqlServer => format!("SELECT TOP ({limit}) {list} FROM {name}{filter} ORDER BY {list}"),
+        _ => format!("SELECT {list} FROM {name}{filter} ORDER BY {list} LIMIT {limit}"),
+    };
+    let join: Vec<String> = cols.iter().map(|c| format!("stunt_root.{c} = {name}.{c}")).collect();
+    format!("EXISTS (SELECT 1 FROM ({inner}) stunt_root WHERE {})", join.join(" AND "))
+}
+
 async fn read(conn: &mut Connection, table: &Table, key: &[usize], range: KeyRange) -> Result<Vec<Vec<Value>>> {
     let (names, back) = scan_columns(table, key);
     let stream = conn.scan(table, &names, key.len(), &range).await?;
@@ -140,10 +159,16 @@ pub async fn subset(
         let t = table_index(catalog, &TableName::parse(&root.table))?;
         let table = &catalog.tables[t];
         let key = identity_columns(table);
-        let range = root.filter.as_ref().map(KeyRange::filtered).unwrap_or_default();
+        let filter = match root.limit {
+            Some(limit) => Some(limited(source.dialect(), table, &key, root.filter.as_deref(), limit)),
+            None => root.filter.as_ref().map(|f| format!("({f})")),
+        };
+        let range = filter.map(KeyRange::filtered).unwrap_or_default();
         let mut rows = read(source, table, &key, range).await?;
         st.stats.reads += 1;
         if let Some(limit) = root.limit {
+            // The database already stopped at `limit`; this only guards
+            // against an engine ordering keys differently than the subquery.
             rows.truncate(limit);
         }
         wave.extend(st.add(t, rows, Some(0)));

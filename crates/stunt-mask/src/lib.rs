@@ -46,8 +46,12 @@ pub enum Rule {
     Const(String),
     /// Hex digest of the given length (text) or a 53-bit number (integers).
     Hash(usize),
-    /// `first.last.xxxxxx@example.com`.
-    Email,
+    /// `first.last.xxxxxx@example.com`, with a hex tag of the given length
+    /// (6 by default). Distinct inputs can collide in a large table; the
+    /// certificate's uniqueness check reports it, and a longer tag
+    /// (`email:12`) makes it negligible. The tag's first six digits are the
+    /// same at every length, so `email` and `email:12` agree on a prefix.
+    Email(usize),
     FirstName,
     LastName,
     FullName,
@@ -73,7 +77,7 @@ impl Rule {
             Rule::Null => "null",
             Rule::Const(_) => "const",
             Rule::Hash(_) => "hash",
-            Rule::Email => "email",
+            Rule::Email(_) => "email",
             Rule::FirstName => "first_name",
             Rule::LastName => "last_name",
             Rule::FullName => "full_name",
@@ -107,7 +111,11 @@ impl FromStr for Rule {
                 Ok(n) if (4..=64).contains(&n) => Rule::Hash(n),
                 _ => return Err(MaskError::UnknownRule(s.to_owned())),
             },
-            ("email", None) => Rule::Email,
+            ("email", None) => Rule::Email(6),
+            ("email", Some(n)) => match n.trim().parse::<usize>() {
+                Ok(n) if (6..=32).contains(&n) => Rule::Email(n),
+                _ => return Err(MaskError::UnknownRule(s.to_owned())),
+            },
             ("first_name", None) => Rule::FirstName,
             ("last_name", None) => Rule::LastName,
             ("full_name", None) => Rule::FullName,
@@ -127,6 +135,8 @@ impl fmt::Display for Rule {
             Rule::Const(text) => write!(f, "const:{text}"),
             Rule::Hash(16) => f.write_str("hash"),
             Rule::Hash(n) => write!(f, "hash:{n}"),
+            Rule::Email(6) => f.write_str("email"),
+            Rule::Email(n) => write!(f, "email:{n}"),
             other => f.write_str(other.domain()),
         }
     }
@@ -194,10 +204,11 @@ impl Masker {
                 text(out)
             }
             (Rule::Hash(_), Value::Int(_)) => Ok(Value::Int(i128::from(st.next_u64() & ((1 << 53) - 1)))),
-            (Rule::Email, Value::Text(_)) => {
+            (Rule::Email(n), Value::Text(_)) => {
                 let first = pick(&mut st, FIRST).to_ascii_lowercase();
                 let last = pick(&mut st, LAST).to_ascii_lowercase();
-                let tag = hex::encode(&st.block()[..3]);
+                let mut tag = hex::encode(st.block());
+                tag.truncate(*n);
                 text(format!("{first}.{last}.{tag}@example.com"))
             }
             (Rule::FirstName, Value::Text(_)) => text(pick(&mut st, FIRST).to_owned()),
@@ -522,8 +533,20 @@ mod tests {
 
     #[test]
     fn rules_round_trip_through_text() {
-        for s in ["keep", "null", "const:n/a", "hash", "hash:8", "email", "full_name", "digits", "luhn", "iban", "tckn"]
-        {
+        for s in [
+            "keep",
+            "null",
+            "const:n/a",
+            "hash",
+            "hash:8",
+            "email",
+            "email:12",
+            "full_name",
+            "digits",
+            "luhn",
+            "iban",
+            "tckn",
+        ] {
             assert_eq!(s.parse::<Rule>().unwrap().to_string(), s);
         }
         assert!("hash:2".parse::<Rule>().is_err());
@@ -538,7 +561,7 @@ mod tests {
         let t = |rule: Rule, v: &str| text(m.apply(&rule, &Value::Text(v.into())).unwrap());
         let got = [
             m.key_id(),
-            t(Rule::Email, "ayse@example.org"),
+            t(Rule::Email(6), "ayse@example.org"),
             t(Rule::FullName, "Ayşe Yılmaz"),
             t(Rule::Digits, "+90 000 000 01 23"),
             t(Rule::Luhn, "4111 1111 1111 1111"),
@@ -551,6 +574,17 @@ mod tests {
     }
 
     #[test]
+    fn longer_email_tags_extend_the_default() {
+        let v = Value::Text("ayse@example.org".into());
+        let short = text(m().apply(&Rule::Email(6), &v).unwrap());
+        let long = text(m().apply(&Rule::Email(12), &v).unwrap());
+        let (s, l) = (short.split('@').next().unwrap(), long.split('@').next().unwrap());
+        assert_eq!(l.len(), s.len() + 6);
+        assert!(l.starts_with(s), "{s} / {l}");
+        assert!("email:5".parse::<Rule>().is_err() && "email:33".parse::<Rule>().is_err());
+    }
+
+    #[test]
     fn short_keys_are_refused() {
         assert_eq!(Masker::new(b"short").unwrap_err(), MaskError::ShortKey);
     }
@@ -558,16 +592,16 @@ mod tests {
     #[test]
     fn same_key_and_value_give_the_same_mask() {
         let v = Value::Text("koray@example.org".into());
-        assert_eq!(m().apply(&Rule::Email, &v), m().apply(&Rule::Email, &v));
+        assert_eq!(m().apply(&Rule::Email(6), &v), m().apply(&Rule::Email(6), &v));
         let other = Masker::new(b"another key, 16+ bytes").unwrap();
-        assert_ne!(m().apply(&Rule::Email, &v), other.apply(&Rule::Email, &v));
+        assert_ne!(m().apply(&Rule::Email(6), &v), other.apply(&Rule::Email(6), &v));
         assert_ne!(m().key_id(), other.key_id());
         assert_eq!(m().key_id().len(), 12);
     }
 
     #[test]
     fn null_stays_null() {
-        for rule in [Rule::Email, Rule::Const("x".into()), Rule::Iban, Rule::Hash(8)] {
+        for rule in [Rule::Email(6), Rule::Const("x".into()), Rule::Iban, Rule::Hash(8)] {
             assert_eq!(m().apply(&rule, &Value::Null).unwrap(), Value::Null);
         }
     }
@@ -613,7 +647,7 @@ mod tests {
         let full = text(m().apply(&Rule::FullName, &v).unwrap());
         assert_eq!(full.split(' ').count(), 2);
         assert_eq!(text(m().apply(&Rule::Hash(40), &v).unwrap()).len(), 40);
-        let email = text(m().apply(&Rule::Email, &v).unwrap());
+        let email = text(m().apply(&Rule::Email(6), &v).unwrap());
         assert!(email.ends_with("@example.com") && email.matches('.').count() == 3, "{email}");
     }
 
@@ -639,7 +673,7 @@ mod tests {
 
     #[test]
     fn unsupported_types_are_reported() {
-        let err = m().apply(&Rule::Email, &Value::Bool(true)).unwrap_err();
+        let err = m().apply(&Rule::Email(6), &Value::Bool(true)).unwrap_err();
         assert_eq!(err, MaskError::Unsupported { rule: "email".into(), kind: "boolean" });
         assert_eq!(m().apply(&Rule::Null, &Value::Bool(true)).unwrap(), Value::Null);
     }
