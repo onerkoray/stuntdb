@@ -40,7 +40,7 @@ pub enum SubsetError {
     MissingTarget(TableName),
     #[error("column {table}.{column} is missing from the target")]
     MissingTargetColumn { table: TableName, column: String },
-    #[error("{table}.{column}: {source}")]
+    #[error("cannot mask {table}.{column}")]
     MaskValue { table: TableName, column: String, source: stunt_mask::MaskError },
     #[error("{0}")]
     Invalid(String),

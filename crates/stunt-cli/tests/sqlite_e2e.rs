@@ -76,7 +76,7 @@ fn config(dir: &Path, source: &Path) -> PathBuf {
         &path,
         format!(
             r#"
-source = "sqlite:{}"
+source = 'sqlite:{}'
 
 [[root]]
 table = "customer"

@@ -40,13 +40,13 @@ use trueup_core::TableName;
 
 #[derive(Debug, thiserror::Error)]
 pub enum ConfigError {
-    #[error("cannot read {path}: {source}")]
+    #[error("cannot read {path}")]
     Read { path: String, source: std::io::Error },
-    #[error("invalid configuration: {0}")]
+    #[error("invalid configuration")]
     Parse(#[from] toml::de::Error),
     #[error("mask column `{0}` must be written as \"table.column\" or \"schema.table.column\"")]
     MaskColumn(String),
-    #[error("mask column `{column}`: {source}")]
+    #[error("mask column `{column}`")]
     MaskRule { column: String, source: stunt_mask::MaskError },
     #[error("{0}")]
     Invalid(String),
@@ -233,7 +233,11 @@ mod tests {
     fn mistakes_are_explained() {
         assert!(Config::parse("").unwrap_err().to_string().contains("[[root]]"));
         let unknown = Config::parse("[[root]]\ntable = \"a\"\nwher = \"x\"").unwrap_err();
-        assert!(unknown.to_string().contains("wher"), "{unknown}");
+        let chain = |e: &ConfigError| match std::error::Error::source(e) {
+            Some(inner) => format!("{e}: {inner}"),
+            None => e.to_string(),
+        };
+        assert!(chain(&unknown).contains("wher"), "{unknown}");
         let rule = Config::parse("[[root]]\ntable = \"a\"\n[mask.columns]\n\"a.b\" = \"phone\"").unwrap_err();
         assert!(rule.to_string().contains("a.b"), "{rule}");
         let col = Config::parse("[[root]]\ntable = \"a\"\n[mask.columns]\nemail = \"email\"").unwrap_err();
