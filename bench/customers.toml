@@ -1,0 +1,16 @@
+# 10,000 customers of one country, two levels of children, masked.
+# The source comes from STUNT_SOURCE (see bench/run.sh).
+schemas = ["public"]
+
+[[root]]
+table = "customer"
+where = "country = 'C7'"
+limit = 10000
+
+[follow]
+children = 2
+
+[mask.columns]
+"customer.email" = "email"
+"customer.full_name" = "full_name"
+"customer.phone" = "digits"

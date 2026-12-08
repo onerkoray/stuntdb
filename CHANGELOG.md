@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `bench/`: the generator and script behind the README's *Large databases* table. The generator rebuilds the measured database row for row.
+
 ## 0.5.0
 
 - Root `limit` is applied in the database (`LIMIT` / `TOP` over the key order) instead of after reading the table: `orders limit 1000` on a 5-million-row table went from 6.6 s and 1.9 GB to 0.15 s and 18 MB.
