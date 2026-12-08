@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0 (unreleased)
+## 0.3.0
 
 - `--refresh`: updates an earlier copy in place with only the difference (inserts, column-level updates, deletes) in one foreign-key-ordered transaction, compared the way trueup compares rows. A refreshed copy equals a fresh one; with nothing changed, every engine pair refreshes to zero writes. The report gains a `refresh` section.
 

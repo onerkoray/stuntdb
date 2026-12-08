@@ -18,7 +18,7 @@ $ stunt run -c stunt.toml --report report.json
 Kaynaktan kurmak için Rust 1.89 veya üzerini kullan.
 
 ```console
-cargo install --locked --git https://github.com/onerkoray/stuntdb --tag v0.2.0 stunt-cli
+cargo install --locked --git https://github.com/onerkoray/stuntdb --tag v0.3.0 stunt-cli
 ```
 
 ## Nasıl çalışır

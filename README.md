@@ -41,7 +41,7 @@ Get the archive for your platform from the [latest release](https://github.com/o
 To install this version from source, use Rust 1.89 or later.
 
 ```console
-cargo install --locked --git https://github.com/onerkoray/stuntdb --tag v0.2.0 stunt-cli
+cargo install --locked --git https://github.com/onerkoray/stuntdb --tag v0.3.0 stunt-cli
 ```
 
 ## Configure
