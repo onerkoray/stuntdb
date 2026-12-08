@@ -124,3 +124,44 @@ jobs:
           STUNT_TEST_MYSQL: mysql://root:stunt-ci-only@127.0.0.1:${{ job.services.mysql.ports['3306'] }}
           STUNT_TEST_MARIADB: mariadb://root:stunt-ci-only@127.0.0.1:${{ job.services.mariadb.ports['3306'] }}
           STUNT_TEST_MSSQL: sqlserver://sa:Stunt-ci-only1@127.0.0.1:${{ job.services.mssql.ports['1433'] }}
+
+  action:
+    name: Action (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Synthetic source and empty target
+        shell: bash
+        working-directory: tests/action
+        run: |
+          py="$(command -v python3 || command -v python)"
+          "$py" seed.py source.db target.db
+      - name: Copy through the action
+        id: stunt
+        uses: ./
+        with:
+          # A published release; the default points at the version being
+          # released, which exists only once its tag is pushed.
+          version: v0.2.0
+          working-directory: tests/action
+        env:
+          STUNT_KEY: action test key, synthetic data only
+      - name: Certificate passed and five customers arrived masked
+        shell: bash
+        working-directory: tests/action
+        env:
+          CODE: ${{ steps.stunt.outputs.exit-code }}
+          CERT: ${{ steps.stunt.outputs.certificate }}
+        run: |
+          set -euo pipefail
+          test "$CODE" = 0
+          grep -q '"passed": true' "$CERT"
+          py="$(command -v python3 || command -v python)"
+          "$py" check.py

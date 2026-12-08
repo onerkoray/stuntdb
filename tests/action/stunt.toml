@@ -1,0 +1,11 @@
+# Used by the GitHub Action test in CI; all data is synthetic.
+source = "sqlite:source.db"
+target = "sqlite:target.db"
+
+[[root]]
+table = "customer"
+where = "country = 'TR'"
+limit = 5
+
+[mask.columns]
+"customer.email" = "email"

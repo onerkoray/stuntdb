@@ -1,0 +1,108 @@
+name: Stunt
+description: Copy a masked, referentially complete database subset and gate it with a certificate
+author: Koray Öner
+branding:
+  icon: shield
+  color: green
+
+inputs:
+  version:
+    description: Release to install, such as v0.3.0
+    required: false
+    default: v0.3.0
+  config:
+    description: Path to stunt.toml
+    required: false
+    default: stunt.toml
+  args:
+    description: >-
+      Extra arguments for "stunt run", such as "--create-schema" or
+      "--refresh". Leave the masking key in the STUNT_KEY environment
+      variable, never here.
+    required: false
+    default: ""
+  working-directory:
+    description: Directory to run in
+    required: false
+    default: "."
+
+outputs:
+  exit-code:
+    description: Exit code of stunt run (0 written, 2 error, 3 certificate failed and nothing written)
+    value: ${{ steps.run.outputs.exit-code }}
+  certificate:
+    description: Path of the certificate JSON
+    value: ${{ steps.run.outputs.certificate }}
+  report:
+    description: Path of the report JSON
+    value: ${{ steps.run.outputs.report }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install Stunt
+      shell: bash
+      env:
+        STUNT_VERSION: ${{ inputs.version }}
+        RUNNER_OS_NAME: ${{ runner.os }}
+        RUNNER_ARCH_NAME: ${{ runner.arch }}
+      run: |
+        set -euo pipefail
+        case "$RUNNER_OS_NAME/$RUNNER_ARCH_NAME" in
+          Linux/X64) target=x86_64-unknown-linux-gnu; ext=tar.gz ;;
+          macOS/ARM64) target=aarch64-apple-darwin; ext=tar.gz ;;
+          macOS/X64) target=x86_64-apple-darwin; ext=tar.gz ;;
+          Windows/X64) target=x86_64-pc-windows-msvc; ext=zip ;;
+          *) echo "::error::Stunt has no build for $RUNNER_OS_NAME/$RUNNER_ARCH_NAME"; exit 1 ;;
+        esac
+        if [[ ! "$STUNT_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          echo "::error::version must look like v1.2.3, got '$STUNT_VERSION'"
+          exit 1
+        fi
+        dir="$RUNNER_TEMP/stunt-$STUNT_VERSION"
+        mkdir -p "$dir"
+        archive="stunt-$target.$ext"
+        base="https://github.com/onerkoray/stuntdb/releases/download/$STUNT_VERSION"
+        curl --fail --silent --show-error --location --retry 3 -o "$dir/$archive" "$base/$archive"
+        curl --fail --silent --show-error --location --retry 3 -o "$dir/$archive.sha256" "$base/$archive.sha256"
+        (
+          cd "$dir"
+          if command -v sha256sum > /dev/null; then sha256sum --check "$archive.sha256"; else shasum -a 256 --check "$archive.sha256"; fi
+          if [[ "$ext" == zip ]]; then unzip -q -o "$archive" || 7z x -y "$archive" > /dev/null; else tar -xzf "$archive"; fi
+        )
+        echo "$dir/stunt-$target" >> "$GITHUB_PATH"
+        "$dir/stunt-$target/stunt" --version
+
+    - name: Run Stunt
+      id: run
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        STUNT_CONFIG: ${{ inputs.config }}
+        STUNT_ARGS: ${{ inputs.args }}
+      run: |
+        set -uo pipefail
+        # Split like a shell would, quotes included, without evaluating
+        # anything (a read loop: macOS ships bash 3.2).
+        args=()
+        if [[ -n "${STUNT_ARGS// /}" ]]; then
+          while IFS= read -r arg; do args+=("$arg"); done < <(printf '%s' "$STUNT_ARGS" | xargs -n1 printf '%s\n')
+        fi
+        certificate="$RUNNER_TEMP/stunt-certificate.json"
+        report="$RUNNER_TEMP/stunt-report.json"
+        status=0
+        stunt run -c "$STUNT_CONFIG" --certificate "$certificate" --report "$report" ${args[@]+"${args[@]}"} 2> "$RUNNER_TEMP/stunt.log" || status=$?
+        cat "$RUNNER_TEMP/stunt.log" >&2
+        {
+          echo "### Stunt"
+          echo
+          echo '```text'
+          cat "$RUNNER_TEMP/stunt.log"
+          echo '```'
+        } >> "$GITHUB_STEP_SUMMARY"
+        {
+          echo "exit-code=$status"
+          echo "certificate=$certificate"
+          echo "report=$report"
+        } >> "$GITHUB_OUTPUT"
+        exit "$status"
