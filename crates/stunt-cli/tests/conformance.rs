@@ -347,6 +347,18 @@ children = 0
                 "{pair}"
             );
             assert_eq!(q("SELECT count(*) FROM emp WHERE id = 2 AND hired = '2024-01-03 09:30:00'").await, 1, "{pair}");
+            // Nothing moved: a refresh across engines must find nothing to do.
+            let mut again = args.clone();
+            again.retain(|a| *a != "--create-schema");
+            again.push("--refresh");
+            let out = Command::new(env!("CARGO_BIN_EXE_stunt"))
+                .args(&again)
+                .env("STUNT_KEY", "conformance key 0001")
+                .output()
+                .unwrap();
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            assert!(out.status.success(), "{pair} refresh: {stderr}");
+            assert!(stderr.contains("refresh: 0 insert(s), 0 update(s), 0 delete(s)"), "{pair} refresh: {stderr}");
             eprintln!("{pair}: ok");
         }
     }

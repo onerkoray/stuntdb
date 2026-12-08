@@ -18,7 +18,7 @@ $ stunt run -c stunt.toml --report report.json
 Kaynaktan kurmak için Rust 1.89 veya üzerini kullan.
 
 ```console
-cargo install --locked --git https://github.com/onerkoray/stuntdb --tag v0.2.0 stunt-cli
+cargo install --locked --git https://github.com/onerkoray/stuntdb --tag v0.3.0 stunt-cli
 ```
 
 ## Nasıl çalışır
@@ -43,6 +43,10 @@ Sızıntı taraması kaynak değerlerini saklamaz; maskelenen orijinallerin anah
 ## Motorlar
 
 PostgreSQL, MySQL, MariaDB, SQL Server ve SQLite, her yönde: 25 sıralı motor çiftinin hepsi CI'da yabancı anahtar döngüsü, kendine başvuru ve bileşik anahtar içeren bir şemada sınanır. Hedef şema önceden var olabilir ya da `--create-schema` eksik tabloları kaynaktan oluşturur: anahtarlar ve yabancı anahtarlar korunur, tipler hedef motora eşlenir; varsayılan değerler, kontroller, indeksler ve hesaplanan sütunlar alınmaz.
+
+## Tazeleme
+
+`--refresh` önceki bir kopyayı yerinde günceller: dilime giren satırları ekler, çıkanları siler, değişenlerin yalnızca değişen sütunlarını günceller. Maskeler deterministik olduğu için değişmemiş satırlar hiçbir şey yazdırmaz; tazelenmiş kopya sıfırdan alınmış bir kopyayla birebir aynıdır. İlk kopyadaki maskeleme anahtarını kullanın.
 
 ## KVKK
 

@@ -336,3 +336,48 @@ fn the_certificate_blocks_unmasked_and_leaked_personal_data() {
     let out = run_with(&cfg, &again, &["--ignore-certificate"]);
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
 }
+
+#[test]
+fn refresh_brings_a_copy_up_to_date_with_only_the_difference() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("source.db");
+    seed(&source);
+    let cfg = config(dir.path(), &source);
+    let copy = dir.path().join("copy.db");
+    empty_target(&copy);
+    let out = run_with(&cfg, &copy, &[]);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+
+    // The source moves on: an address changes, an order is cancelled,
+    // another is placed.
+    Connection::open(&source)
+        .unwrap()
+        .execute_batch(
+            "UPDATE customer SET email = 'renamed3@real-mail.test' WHERE id = 3;
+             DELETE FROM order_item WHERE order_id = 60;
+             DELETE FROM orders WHERE id = 60;
+             INSERT INTO orders VALUES (3002, 9, '2026-12-01');
+             INSERT INTO order_item VALUES (3002, 7, 2);",
+        )
+        .unwrap();
+
+    let report = dir.path().join("refresh.json");
+    let out = run_with(&cfg, &copy, &["--refresh", "--report", report.to_str().unwrap()]);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{stderr}");
+    let json: serde_json::Value = serde_json::from_slice(&std::fs::read(&report).unwrap()).unwrap();
+    assert_eq!(json["refresh"]["inserts"], 2, "{stderr}");
+    assert_eq!(json["refresh"]["updates"], 1, "{stderr}");
+    assert_eq!(json["refresh"]["deletes"], 3, "the order and its two items: {stderr}");
+    assert_eq!(json["written"], 6);
+
+    // The refreshed copy is exactly what a fresh copy would be.
+    let fresh = dir.path().join("fresh.db");
+    empty_target(&fresh);
+    assert!(run_with(&cfg, &fresh, &[]).status.success());
+    assert_eq!(dump(&copy), dump(&fresh));
+
+    // And a second refresh has nothing to do.
+    let again = run_with(&cfg, &copy, &["--refresh"]);
+    assert!(String::from_utf8_lossy(&again.stderr).contains("refresh: 0 insert(s), 0 update(s), 0 delete(s)"));
+}
