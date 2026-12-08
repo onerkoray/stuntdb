@@ -111,11 +111,6 @@ jobs:
         options: >-
           --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P Stunt-ci-only1 -Q 'SELECT 1'"
           --health-interval 5s --health-timeout 10s --health-retries 30
-    env:
-      STUNT_TEST_PG: postgres://postgres:stunt-ci-only@127.0.0.1:${{ job.services.postgres.ports['5432'] }}
-      STUNT_TEST_MYSQL: mysql://root:stunt-ci-only@127.0.0.1:${{ job.services.mysql.ports['3306'] }}
-      STUNT_TEST_MARIADB: mariadb://root:stunt-ci-only@127.0.0.1:${{ job.services.mariadb.ports['3306'] }}
-      STUNT_TEST_MSSQL: sqlserver://sa:Stunt-ci-only1@127.0.0.1:${{ job.services.mssql.ports['1433'] }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -124,3 +119,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: 25 engine pairs
         run: cargo +stable test --locked -p stunt-cli --test conformance -- --nocapture
+        env:
+          STUNT_TEST_PG: postgres://postgres:stunt-ci-only@127.0.0.1:${{ job.services.postgres.ports['5432'] }}
+          STUNT_TEST_MYSQL: mysql://root:stunt-ci-only@127.0.0.1:${{ job.services.mysql.ports['3306'] }}
+          STUNT_TEST_MARIADB: mariadb://root:stunt-ci-only@127.0.0.1:${{ job.services.mariadb.ports['3306'] }}
+          STUNT_TEST_MSSQL: sqlserver://sa:Stunt-ci-only1@127.0.0.1:${{ job.services.mssql.ports['1433'] }}
