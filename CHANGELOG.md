@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
 
 - Root `limit` is applied in the database (`LIMIT` / `TOP` over the key order) instead of after reading the table: `orders limit 1000` on a 5-million-row table went from 6.6 s and 1.9 GB to 0.15 s and 18 MB.
 - Key reads use `IN` lists (trueup): a 160,000-row slice of a 16-million-row database reads in 3.3 s instead of 5.5 s. Measured numbers are in the README.
