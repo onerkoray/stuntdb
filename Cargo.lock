@@ -2165,7 +2165,7 @@ dependencies = [
 [[package]]
 name = "trueup-connect"
 version = "0.6.0"
-source = "git+https://github.com/onerkoray/trueup?rev=4217aa8bfa008a1ccf3d9422c18f83e029386062#4217aa8bfa008a1ccf3d9422c18f83e029386062"
+source = "git+https://github.com/onerkoray/trueup?rev=54a6e2bbe74191c6db5c0f27783d39709a3aceb2#54a6e2bbe74191c6db5c0f27783d39709a3aceb2"
 dependencies = [
  "chrono",
  "futures-util",
@@ -2190,7 +2190,7 @@ dependencies = [
 [[package]]
 name = "trueup-core"
 version = "0.6.0"
-source = "git+https://github.com/onerkoray/trueup?rev=4217aa8bfa008a1ccf3d9422c18f83e029386062#4217aa8bfa008a1ccf3d9422c18f83e029386062"
+source = "git+https://github.com/onerkoray/trueup?rev=54a6e2bbe74191c6db5c0f27783d39709a3aceb2#54a6e2bbe74191c6db5c0f27783d39709a3aceb2"
 dependencies = [
  "blake3",
  "chrono",
@@ -2206,7 +2206,7 @@ dependencies = [
 [[package]]
 name = "trueup-plan"
 version = "0.6.0"
-source = "git+https://github.com/onerkoray/trueup?rev=4217aa8bfa008a1ccf3d9422c18f83e029386062#4217aa8bfa008a1ccf3d9422c18f83e029386062"
+source = "git+https://github.com/onerkoray/trueup?rev=54a6e2bbe74191c6db5c0f27783d39709a3aceb2#54a6e2bbe74191c6db5c0f27783d39709a3aceb2"
 dependencies = [
  "blake3",
  "serde",
@@ -2218,7 +2218,7 @@ dependencies = [
 [[package]]
 name = "trueup-sql"
 version = "0.6.0"
-source = "git+https://github.com/onerkoray/trueup?rev=4217aa8bfa008a1ccf3d9422c18f83e029386062#4217aa8bfa008a1ccf3d9422c18f83e029386062"
+source = "git+https://github.com/onerkoray/trueup?rev=54a6e2bbe74191c6db5c0f27783d39709a3aceb2#54a6e2bbe74191c6db5c0f27783d39709a3aceb2"
 dependencies = [
  "hex",
  "serde",

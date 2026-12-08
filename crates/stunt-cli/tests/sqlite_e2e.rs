@@ -381,3 +381,26 @@ fn refresh_brings_a_copy_up_to_date_with_only_the_difference() {
     let again = run_with(&cfg, &copy, &["--refresh"]);
     assert!(String::from_utf8_lossy(&again.stderr).contains("refresh: 0 insert(s), 0 update(s), 0 delete(s)"));
 }
+
+#[test]
+fn colliding_masks_on_a_unique_column_are_refused_before_writing() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("source.db");
+    seed(&source);
+    let cfg = config(dir.path(), &source);
+    // Every e-mail masks to the same text: the target's UNIQUE would fail
+    // halfway through the write; the certificate stops it first.
+    let text = std::fs::read_to_string(&cfg)
+        .unwrap()
+        .replace("\"customer.email\" = \"email\"", "\"customer.email\" = \"const:same@example.com\"");
+    std::fs::write(&cfg, text).unwrap();
+    let target = dir.path().join("t.db");
+    empty_target(&target);
+    let cert = dir.path().join("cert.json");
+    let out = run_with(&cfg, &target, &["--certificate", cert.to_str().unwrap()]);
+    assert_eq!(out.status.code(), Some(3), "{}", String::from_utf8_lossy(&out.stderr));
+    let c = certificate(&cert);
+    assert_eq!(check(&c, "uniqueness")["status"], "fail");
+    assert_eq!(check(&c, "uniqueness")["findings"][0]["column"], "email");
+    assert_eq!(count(&Connection::open(&target).unwrap(), "SELECT count(*) FROM customer"), 0);
+}

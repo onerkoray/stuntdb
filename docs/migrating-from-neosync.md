@@ -34,7 +34,7 @@ Stunt has fewer rules than Neosync had transformers, on purpose: every rule is d
 
 ## What Stunt adds
 
-- **A certificate before anything is written.** Referential integrity, a leak scan for masked source values (including inside free text), unmasked columns that look personal, k-anonymity of the quasi-identifiers you name, format validity, consistency and distribution drift. A failed check writes nothing and exits 3. See the README.
+- **A certificate before anything is written.** Referential integrity, a leak scan for masked source values (including inside free text), unmasked columns that look personal, k-anonymity of the quasi-identifiers you name, format validity, consistency, uniqueness of masked keys and distribution drift. A failed check writes nothing and exits 3. See the README.
 - **Five engines, any direction.** PostgreSQL, MySQL, MariaDB, SQL Server and SQLite; all 25 ordered pairs are tested in CI.
 - **Refresh.** `--refresh` compares the new masked slice with the existing copy and writes only inserts, changed columns and deletes.
 

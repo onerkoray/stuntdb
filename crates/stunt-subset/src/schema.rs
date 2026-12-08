@@ -3,9 +3,8 @@
 //! PostgreSQL to PostgreSQL and SQLite to SQLite: column types are copied
 //! as the source spells them. Otherwise each column's logical type is mapped
 //! to the target's nearest type, keeping lengths, precision and scale where
-//! the source catalog records them (PostgreSQL and SQLite do; MySQL and SQL
-//! Server catalogs give bare type names, so their text becomes unbounded
-//! and their decimals `decimal(38, 10)`). Primary keys, unique constraints and foreign keys are recreated;
+//! the source catalog records them (every engine does since trueup records
+//! declared types for MySQL and SQL Server). Primary keys, unique constraints and foreign keys are recreated;
 //! defaults, checks, triggers, indexes and identity properties are not (a
 //! test copy needs the data's shape, not the production schema's every
 //! detail). Generated columns are left out: their values would be derived
@@ -48,7 +47,9 @@ fn int_type(type_name: &str, target: Dialect) -> String {
 /// The target type for a column of another engine.
 pub fn map_type(column: &Column, keyed: bool, target: Dialect) -> String {
     use Dialect::{Mysql, Postgres, SqlServer, Sqlite};
-    let p = params(&column.type_name);
+    // MySQL and SQL Server keep lengths and precision in `declared_type`;
+    // PostgreSQL and SQLite spell them in the type name itself.
+    let p = params(column.declared_type.as_deref().unwrap_or(&column.type_name));
     let len = p.first().copied();
     match column.logical {
         LogicalType::Bool => match target {
@@ -278,7 +279,21 @@ mod tests {
             fixed_char: false,
             generated: false,
             identity_always: false,
+            declared_type: None,
         }
+    }
+
+    #[test]
+    fn declared_types_carry_mysql_and_sqlserver_sizes() {
+        let mut v = col("email", "varchar", LogicalType::Text);
+        v.declared_type = Some("varchar(80)".into());
+        assert_eq!(map_type(&v, false, Dialect::Postgres), "varchar(80)");
+        let mut n = col("name", "nvarchar", LogicalType::Text);
+        n.declared_type = Some("nvarchar(max)".into());
+        assert_eq!(map_type(&n, false, Dialect::Postgres), "text");
+        let mut d = col("salary", "decimal", LogicalType::Decimal);
+        d.declared_type = Some("decimal(24,6)".into());
+        assert_eq!(map_type(&d, false, Dialect::SqlServer), "decimal(24, 6)");
     }
 
     #[test]

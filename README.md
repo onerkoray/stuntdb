@@ -87,7 +87,7 @@ key_env = "STUNT_KEY"
 
 | Rule | Result |
 | --- | --- |
-| `email` | `elif.kaya.3fa91c@example.com` |
+| `email`, `email:<n>` | `elif.kaya.3fa91c@example.com`; `n` (6 to 32, default 6) hex characters of tag. Use `email:12` on a unique column of more than about 100,000 rows: six characters collide past half a million |
 | `first_name`, `last_name`, `full_name` | names from a built-in list |
 | `digits` | every digit replaced, format kept: `+90 (000) 000-01 23` → `+94 (170) 822-63 07` |
 | `luhn` | `digits`, then a valid Luhn check digit (card numbers, many national IDs) |
@@ -120,6 +120,7 @@ not_pii = ["product.support_email"]           # looks personal, is not
 | `format_validity` | a masked card, IBAN, identity number or e-mail fails its own validation |
 | `consistency` | one source value got two different masks under one rule |
 | `distribution` | a listed column's value shares drift more than `max_drift` from the source |
+| `uniqueness` | two rows of a primary key or unique constraint got the same mask (the target would refuse them); suggests a longer rule such as `email:12` or `hash:32` |
 
 ```console
 $ stunt run -c stunt.toml --certificate cert.json
@@ -140,6 +141,22 @@ The target schema must exist (`pg_dump --schema-only` is enough), or pass `--cre
 ## Engines
 
 PostgreSQL, MySQL, MariaDB, SQL Server and SQLite, in any direction: every one of the 25 ordered pairs is tested in CI on a schema with a foreign-key cycle, a self reference and a composite key. PostgreSQL and SQLite defer the cycle's constraints; MySQL, MariaDB and SQL Server cannot, so Stunt switches their checks off around the inserts and back on after them (SQL Server re-validates every constraint as it does). The target schema can exist already, or `--create-schema` creates the missing tables from the source: PostgreSQL to PostgreSQL and SQLite to SQLite keep the source's types; other pairs map each column to the target's nearest type, keeping lengths, precision and scale where the source catalog records them. Primary keys, unique constraints and foreign keys are recreated (deferrable where the target can defer); defaults, checks, indexes, triggers and identity properties are not, and generated columns are left out because their values would derive from unmasked inputs. Both modes are tested across all 25 pairs: 50 runs.
+
+## Large databases
+
+Measured on a synthetic PostgreSQL 16 database of 16 million rows (1M customers, 5M orders, 10M order items, 10k products), in one 2-core cloud container, warm cache, best of three:
+
+| Run | Rows | Time | Peak memory |
+| --- | ---: | ---: | ---: |
+| 1,000 `orders` (`limit = 1000`) and their slice, to SQLite | 6,068 | 0.15 s (0.4.0: 6.6 s) | 18 MB (0.4.0: 1.9 GB) |
+| 10,000 customers of one country, `children = 2`, masked, dry run | 160,401 | 3.3 s (0.4.0: 5.5 s) | 143 MB |
+| the same, written to SQLite | 160,401 | 4.0 s | 190 MB |
+| the same, written to PostgreSQL | 160,401 | 10.3 s | 186 MB |
+| `--refresh` of that PostgreSQL copy, nothing changed | 0 writes | 4.1 s | 143 MB |
+
+The first run after the database starts is slower (83 s for the dry run above) while PostgreSQL reads the indexes from disk.
+
+A root's `limit` is applied in the database, so the cost follows the slice, not the table. Rows are then read by key in batches of 400; masking costs almost nothing beside the reads (a run without rules takes the same time). Index the foreign-key columns the slice follows: every child read is a lookup on them.
 
 ## Refresh
 

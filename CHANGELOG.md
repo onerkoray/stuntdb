@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Root `limit` is applied in the database (`LIMIT` / `TOP` over the key order) instead of after reading the table: `orders limit 1000` on a 5-million-row table went from 6.6 s and 1.9 GB to 0.15 s and 18 MB.
+- Key reads use `IN` lists (trueup): a 160,000-row slice of a 16-million-row database reads in 3.3 s instead of 5.5 s. Measured numbers are in the README.
+- `email:<n>`: 6 to 32 hex characters of tag; `email` is still 6, so earlier masks are unchanged. Six characters collided around 500,000 rows in the benchmark and the target refused the copy.
+- New certificate check `uniqueness`: masks that would collide on a primary key or unique constraint fail the certificate before anything is written, naming the column and a longer rule. The certificate now has eight checks.
+- `--create-schema` keeps MySQL, MariaDB and SQL Server lengths, precision and scale (trueup now records declared types), so `varchar(80)` no longer becomes unbounded text across engines.
+
 ## 0.4.0
 
 - Browser build (`stunt-wasm`, `web/`): subset, mask and certify a SQLite file in WebAssembly and download the masked copy; nothing leaves the machine. Deployed by `pages.yml` after a Node smoke test. The connector features are now split so the browser build carries SQLite only.
