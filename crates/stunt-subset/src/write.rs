@@ -87,7 +87,21 @@ pub fn to_plan(
         tables.push(plan);
     }
     let profile = if source.engine == target.engine { Profile::strict() } else { Profile::cross_engine() };
-    Ok(Plan::build(source, target, profile, tables, target_catalog, created_at)?)
+    // MySQL, MariaDB and SQL Server cannot defer, but the write switches
+    // checks off around the inserts ([`cycle_guards`]), which is the same
+    // promise to the planner: order matters only at commit.
+    let checks_off = matches!(Dialect::from_engine(&target.engine), Some(Dialect::Mysql | Dialect::SqlServer));
+    let mut relaxed;
+    let catalog = if checks_off {
+        relaxed = target_catalog.clone();
+        for fk in relaxed.tables.iter_mut().flat_map(|t| t.foreign_keys.iter_mut()) {
+            fk.deferrable = true;
+        }
+        &relaxed
+    } else {
+        target_catalog
+    };
+    Ok(Plan::build(source, target, profile, tables, catalog, created_at)?)
 }
 
 /// Statements that move PostgreSQL sequences (serial and identity columns)
@@ -123,4 +137,45 @@ pub fn sequence_resets(plan: &Plan, target_catalog: &Catalog, dialect: Dialect) 
         }
     }
     out
+}
+
+/// Statements before and after the inserts that let MySQL, MariaDB and
+/// SQL Server load rows that reference each other in a cycle.
+///
+/// Those engines cannot defer foreign keys, so a department and its head
+/// cannot be inserted in any order with checks on. Checks are switched off
+/// around the inserts and back on after them; SQL Server re-validates every
+/// constraint as it re-enables it (`WITH CHECK`), and on MySQL the
+/// certificate's referential-integrity check has already proved the rows
+/// whole. PostgreSQL and SQLite defer instead, through trueup's prologue.
+pub fn cycle_guards(plan: &Plan, dialect: Dialect) -> (Vec<String>, Vec<Statement>) {
+    let mut before = Vec::new();
+    let mut after = Vec::new();
+    if !plan.requires_deferred_constraints {
+        return (before, after);
+    }
+    let step = |sql: String, table: &TableName| Statement {
+        sql,
+        expected_rows: 0,
+        kind: StepKind::Update,
+        table: table.clone(),
+        verify: None,
+    };
+    match dialect {
+        Dialect::Mysql => {
+            if let Some(first) = plan.tables.first() {
+                before.push("SET FOREIGN_KEY_CHECKS = 0".to_owned());
+                after.push(step("SET FOREIGN_KEY_CHECKS = 1".to_owned(), &first.table));
+            }
+        }
+        Dialect::SqlServer => {
+            for tp in &plan.tables {
+                let table = dialect.table(&tp.table);
+                before.push(format!("ALTER TABLE {table} NOCHECK CONSTRAINT ALL"));
+                after.push(step(format!("ALTER TABLE {table} WITH CHECK CHECK CONSTRAINT ALL"), &tp.table));
+            }
+        }
+        Dialect::Postgres | Dialect::Sqlite => {}
+    }
+    (before, after)
 }

@@ -12,8 +12,8 @@ use stunt_mask::Masker;
 
 use stunt_cert::{Certificate, Inputs, Status, certify};
 use stunt_subset::{
-    Graph, MaskObservations, MaskedColumnReport, SubsetStats, check_target, mask_slices, plan_masks, sequence_resets,
-    subset, to_plan,
+    Graph, MaskObservations, MaskedColumnReport, SubsetStats, check_target, cycle_guards, mask_slices, plan_masks,
+    sequence_resets, subset, to_plan,
 };
 use trueup_connect::Connection;
 use trueup_plan::Endpoint;
@@ -236,10 +236,13 @@ async fn run(args: RunArgs) -> Result<()> {
             Endpoint { engine: target.engine().to_owned(), display: target.display() },
             report.created_at.clone(),
         )?;
-        let resets = sequence_resets(&plan, &target_catalog, target.dialect());
+        let dialect = target.dialect();
+        let (guard_before, mut after) = cycle_guards(&plan, dialect);
+        after.extend(sequence_resets(&plan, &target_catalog, dialect));
         if let Some(path) = &args.script {
-            let mut sql = trueup_sql::render_script(&plan, target.dialect());
-            for r in &resets {
+            let mut sql: String = guard_before.iter().map(|s| format!("{s};\n")).collect();
+            sql.push_str(&trueup_sql::render_script(&plan, dialect));
+            for r in &after {
                 sql.push_str(&r.sql);
                 sql.push_str(";\n");
             }
@@ -255,10 +258,11 @@ async fn run(args: RunArgs) -> Result<()> {
                     );
                 }
             }
-            let dialect = target.dialect();
+            let mut prologue = trueup_sql::prologue(&plan, dialect);
+            prologue.extend(guard_before);
             let mut statements = trueup_sql::render_plan(&plan, dialect);
-            statements.extend(resets);
-            let done = target.execute(&trueup_sql::prologue(&plan, dialect), &statements).await?;
+            statements.extend(after);
+            let done = target.execute(&prologue, &statements).await?;
             eprintln!("wrote {} row(s) to {}", done.rows, target.display());
             report.written = Some(done.rows);
         }

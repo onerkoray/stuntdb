@@ -36,6 +36,9 @@ serde_json.workspace = true
 tempfile.workspace = true
 tokio.workspace = true
 tokio-postgres.workspace = true
+mysql_async.workspace = true
+tiberius.workspace = true
+tokio-util.workspace = true
 
 [lints]
 workspace = true

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0 (unreleased)
+
+- MySQL, MariaDB and SQL Server as sources and targets. Cross-engine conformance covers all 25 ordered pairs of the five engines in CI.
+- Foreign-key cycles on engines that cannot defer: checks are switched off around the inserts and back on after them; SQL Server re-validates each constraint (`WITH CHECK`). Also applied in `--script`.
+
 ## 0.2.0
 
 - Certificate (`stunt.certificate/1`), computed before anything is written: referential integrity, leak scan over keyed digests (whole cells, and inside text for values with a digit or `@`, separators ignored), unmasked personal data by column name and values, k-anonymity of quasi-identifiers, format validity of masked values, mask consistency, distribution drift against source value counts.
@@ -7,7 +12,7 @@
 - New rule `tckn`: valid Turkish identity numbers. Validators for Luhn, IBAN, TCKN and e-mail are public in `stunt_mask::check`.
 - PostgreSQL serial and identity sequences are moved past the copied keys in the write transaction (and in `--script`).
 
-## 0.1.0 (unreleased)
+## 0.1.0 (not tagged; shipped in 0.2.0)
 
 - `stunt run`: reads a subset from roots (`where`, `limit`), follows parents to the top and children `follow.children` levels down, skips listed tables, honours `[[reference]]` keys the schema does not declare.
 - Masking with a keyed HMAC: `email`, names, `digits`, `luhn`, `iban`, `hash`, `const`, `null`. Rules on key columns are carried to every referencing column; conflicting rules on one join are refused.

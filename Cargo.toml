@@ -25,15 +25,18 @@ serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.11"
 tempfile = "3"
 thiserror = "2"
-tokio = { version = "1", features = ["rt", "macros"] }
+tokio = { version = "1", features = ["rt", "macros", "net"] }
 toml = "1.2"
 tokio-postgres = "0.7"
+mysql_async = { version = "0.37", default-features = false, features = ["minimal-rust", "rustls-tls", "ring"] }
+tiberius = { version = "0.13", default-features = false, features = ["tds73", "rustls"] }
+tokio-util = { version = "0.7", features = ["compat"] }
 
 # trueup supplies connections, catalogs, write ordering and SQL rendering.
 trueup-core = { git = "https://github.com/onerkoray/trueup", rev = "4217aa8bfa008a1ccf3d9422c18f83e029386062" }
 trueup-plan = { git = "https://github.com/onerkoray/trueup", rev = "4217aa8bfa008a1ccf3d9422c18f83e029386062" }
 trueup-sql = { git = "https://github.com/onerkoray/trueup", rev = "4217aa8bfa008a1ccf3d9422c18f83e029386062" }
-trueup-connect = { git = "https://github.com/onerkoray/trueup", rev = "4217aa8bfa008a1ccf3d9422c18f83e029386062", default-features = false, features = ["postgres", "sqlite"] }
+trueup-connect = { git = "https://github.com/onerkoray/trueup", rev = "4217aa8bfa008a1ccf3d9422c18f83e029386062", default-features = false, features = ["postgres", "sqlite", "mysql", "sqlserver"] }
 
 stunt-core = { path = "crates/stunt-core", version = "0.2.0" }
 stunt-mask = { path = "crates/stunt-mask", version = "0.2.0" }
