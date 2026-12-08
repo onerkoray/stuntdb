@@ -98,8 +98,8 @@ pub struct MaskObservations {
 }
 
 /// A value without the separators people vary when they write it down
-/// (spaces, `-`, `.`, parentheses): `+90 (532) 555-01 23` and
-/// `+905325550123` compact alike.
+/// (spaces, `-`, `.`, parentheses): `+90 (000) 000-01 23` and
+/// `+900000000123` compact alike.
 pub fn compact(s: &str) -> String {
     s.chars().filter(|c| !(c.is_whitespace() || "-.()".contains(*c))).collect()
 }

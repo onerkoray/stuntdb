@@ -199,6 +199,7 @@ async fn run(args: RunArgs) -> Result<()> {
             eprintln!("{:>10}  {at}: {} ({})", "", f.detail, f.count);
         }
     }
+    eprintln!("{:>10}  {}", "note", certificate.classification.note());
     if let Some(path) = &args.certificate {
         let json = serde_json::to_string_pretty(&certificate)?;
         std::fs::write(path, json + "\n").with_context(|| format!("writing {}", path.display()))?;
