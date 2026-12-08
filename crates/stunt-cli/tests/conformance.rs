@@ -112,7 +112,7 @@ impl Engine {
             .map(|i| {
                 let mentor = if i > 3 { (i - 3).to_string() } else { "NULL".into() };
                 format!(
-                    "({i}, {}, {mentor}, 'emp{i}@corp.test', '+90 532 555 {i:04}', {}.25, '2024-01-{:02} 09:30:00', {n}'Ayşe çalıştı {i}')",
+                    "({i}, {}, {mentor}, 'emp{i}@corp.test', '+90 000 000 {i:04}', {}.25, '2024-01-{:02} 09:30:00', {n}'Ayşe çalıştı {i}')",
                     1 + i % 3,
                     1000 + i,
                     1 + i % 28

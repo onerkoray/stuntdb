@@ -29,8 +29,8 @@ pub enum MaskError {
     UnknownRule(String),
     #[error("rule `{rule}` cannot mask a {kind} value")]
     Unsupported { rule: String, kind: &'static str },
-    #[error("`{0}` is not an IBAN")]
-    NotIban(String),
+    #[error("the value is not an IBAN")]
+    NotIban,
 }
 
 pub type Result<T, E = MaskError> = std::result::Result<T, E>;
@@ -349,7 +349,7 @@ fn tckn(st: &mut Stream) -> String {
 }
 
 fn iban(s: &str, st: &mut Stream) -> Result<String> {
-    let bad = || MaskError::NotIban(s.to_owned());
+    let bad = || MaskError::NotIban;
     let compact: Vec<(usize, char)> = s.char_indices().filter(|(_, c)| !c.is_whitespace()).collect();
     if compact.len() < 5
         || !compact[..2].iter().all(|(_, c)| c.is_ascii_alphabetic())
@@ -472,7 +472,7 @@ mod tests {
         "0fc255778883",
         "hana.kowalski.622155@example.com",
         "Selin Korkmaz",
-        "+17 134 150 42 18",
+        "+53 996 007 53 36",
         "6801 3577 8271 2857",
         "TR973932455877959434997734",
         "21420905980",
@@ -540,7 +540,7 @@ mod tests {
             m.key_id(),
             t(Rule::Email, "ayse@example.org"),
             t(Rule::FullName, "Ayşe Yılmaz"),
-            t(Rule::Digits, "+90 532 555 01 23"),
+            t(Rule::Digits, "+90 000 000 01 23"),
             t(Rule::Luhn, "4111 1111 1111 1111"),
             t(Rule::Iban, "TR330006100519786457841326"),
             t(Rule::Tckn, "10000000146"),
@@ -574,11 +574,11 @@ mod tests {
 
     #[test]
     fn digits_keep_the_format() {
-        let out = text(m().apply(&Rule::Digits, &Value::Text("+90 (532) 555-01 23".into())).unwrap());
-        assert_eq!(out.len(), "+90 (532) 555-01 23".len());
+        let out = text(m().apply(&Rule::Digits, &Value::Text("+90 (000) 000-01 23".into())).unwrap());
+        assert_eq!(out.len(), "+90 (000) 000-01 23".len());
         assert!(out.starts_with('+') && out.as_bytes()[1] != b'0');
         assert_eq!(out.chars().filter(char::is_ascii_digit).count(), 12);
-        assert_ne!(out, "+90 (532) 555-01 23");
+        assert_ne!(out, "+90 (000) 000-01 23");
         let Value::Int(n) = m().apply(&Rule::Digits, &Value::Int(-40_017)).unwrap() else { panic!() };
         assert!((-99_999..=-10_000).contains(&n));
     }
@@ -604,7 +604,7 @@ mod tests {
             assert_eq!(out.len(), iban.len());
             assert_ne!(out, iban);
         }
-        assert!(matches!(m().apply(&Rule::Iban, &Value::Text("not one".into())), Err(MaskError::NotIban(_))));
+        assert!(matches!(m().apply(&Rule::Iban, &Value::Text("not one".into())), Err(MaskError::NotIban)));
     }
 
     #[test]

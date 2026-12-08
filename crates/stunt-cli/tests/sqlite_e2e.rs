@@ -46,7 +46,7 @@ fn seed(path: &Path) {
                 i,
                 format!("person{i}@real-mail.test"),
                 format!("Real Person {i}"),
-                format!("+90 532 555 {:04}", i),
+                format!("+90 000 000 {:04}", i),
                 countries[(i % 3) as usize],
                 referred
             ],
@@ -281,7 +281,7 @@ fn the_certificate_blocks_unmasked_and_leaked_personal_data() {
         .unwrap()
         .execute_batch(
             "UPDATE audit_log SET note = 'reset link sent to person3@real-mail.test' WHERE id = 3;
-             UPDATE audit_log SET note = 'called back on +90 (532) 555-00-06, no answer' WHERE id = 6;
+             UPDATE audit_log SET note = 'called back on +90 (000) 000-00-06, no answer' WHERE id = 6;
              UPDATE audit_log SET note = 'refund to card 4111-1111-1111-1111 approved' WHERE id = 9;",
         )
         .unwrap();
@@ -318,6 +318,7 @@ fn the_certificate_blocks_unmasked_and_leaked_personal_data() {
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     let c = certificate(&cert);
     assert_eq!(c["passed"], true);
+    assert_eq!(c["classification"], "pseudonymised", "keyed masks never make a copy anonymous");
     assert_eq!(check(&c, "unmasked_pii")["status"], "warn");
     assert_eq!(check(&c, "k_anonymity")["status"], "pass");
     assert_eq!(check(&c, "distribution")["status"], "pass");

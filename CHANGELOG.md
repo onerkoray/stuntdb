@@ -3,6 +3,7 @@
 ## 0.3.0 (unreleased)
 
 - MySQL, MariaDB and SQL Server as sources and targets. Cross-engine conformance covers all 25 ordered pairs of the five engines in CI.
+- Data protection: every certificate records a `classification` (`pseudonymised`, `masked_without_key`, `not_masked`) and Stunt prints it after each run; a copy is never labelled anonymous. New `docs/kvkk.md` (Türkçe), `docs/privacy.md` and `SECURITY.md`. Mask errors no longer quote the value they failed on. Test phone numbers moved to an unused `000` range.
 - Foreign-key cycles on engines that cannot defer: checks are switched off around the inserts and back on after them; SQL Server re-validates each constraint (`WITH CHECK`). Also applied in `--script`.
 
 ## 0.2.0

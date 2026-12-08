@@ -2,7 +2,7 @@
 
 **Production-shaped data, without production data.**
 
-Stunt copies a small, referentially complete slice of a production database into a test or development database, and masks the personal data on the way. Every foreign key in the copy points somewhere. Every masked value is the same in every table, every run and every database, so joins and test fixtures keep working. Nothing personal leaves production.
+Stunt copies a small, referentially complete slice of a production database into a test or development database, and masks the personal data on the way. Every foreign key in the copy points somewhere. Every masked value is the same in every table, every run and every database, so joins and test fixtures keep working. Stunt runs where you run it and sends data nowhere but the target you name.
 
 [Türkçe](README.tr.md)
 
@@ -87,7 +87,7 @@ key_env = "STUNT_KEY"
 | --- | --- |
 | `email` | `elif.kaya.3fa91c@example.com` |
 | `first_name`, `last_name`, `full_name` | names from a built-in list |
-| `digits` | every digit replaced, format kept: `+90 (532) 555-01 23` → `+94 (170) 822-63 07` |
+| `digits` | every digit replaced, format kept: `+90 (000) 000-01 23` → `+94 (170) 822-63 07` |
 | `luhn` | `digits`, then a valid Luhn check digit (card numbers, many national IDs) |
 | `iban` | country kept, the rest replaced, check digits recomputed |
 | `tckn` | a valid Turkish identity number (T.C. Kimlik No), both check digits correct |
@@ -129,7 +129,7 @@ $ stunt run -c stunt.toml --certificate cert.json
 stunt: certificate failed (leak_scan, unmasked_pii); nothing was written.
 ```
 
-The leak scan never holds source values: it keeps keyed digests of the masked originals and looks the copy's cells up among them. Values with a digit or an `@` (addresses, numbers) are also looked for inside longer text, ignoring the separators people vary (`+90 (532) 555-00-06` in a note matches `+90 532 555 0006`); plain words are matched only as whole cells, so a common word cannot raise a false alarm. `--ignore-certificate` writes anyway; the certificate is still recorded in the report.
+The leak scan never holds source values: it keeps keyed digests of the masked originals and looks the copy's cells up among them. Values with a digit or an `@` (addresses, numbers) are also looked for inside longer text, ignoring the separators people vary (`+90 (000) 000-00-06` in a note matches `+90 000 000 0006`); plain words are matched only as whole cells, so a common word cannot raise a false alarm. `--ignore-certificate` writes anyway; the certificate is still recorded in the report.
 
 ## Target
 
@@ -157,6 +157,12 @@ PostgreSQL, MySQL, MariaDB, SQL Server and SQLite, in any direction: every one o
 ```
 
 `key_id` names the key without revealing it, so you can tell whether two copies were masked alike.
+
+## Data protection (KVKK, GDPR)
+
+A masked copy is **pseudonymised, not anonymous**: whoever holds the key can recompute the mask of a known value, and unmasked columns may still single people out. It remains personal data, and every certificate says so in its `classification`. Stunt sends no telemetry and writes nowhere but the target you name; the key never appears in reports, certificates or error messages.
+
+Read [docs/privacy.md](docs/privacy.md) (GDPR) or [docs/kvkk.md](docs/kvkk.md) (KVKK, Türkçe) before copying production data, and [SECURITY.md](SECURITY.md) to report a problem. These documents are not legal advice.
 
 ## License
 

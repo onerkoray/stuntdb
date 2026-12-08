@@ -2,7 +2,7 @@
 
 **Üretim verisinin şekli, üretim verisi olmadan.**
 
-Stunt, üretim veritabanından küçük ve ilişkisel olarak eksiksiz bir dilimi test ya da geliştirme veritabanına kopyalar; kişisel verileri yolda maskeler. Kopyadaki her yabancı anahtar bir satırı gösterir. Maskelenen her değer her tabloda, her çalıştırmada ve her veritabanında aynıdır; birleştirmeler (join) ve test verileri bozulmaz. Üretimden kişisel veri çıkmaz.
+Stunt, üretim veritabanından küçük ve ilişkisel olarak eksiksiz bir dilimi test ya da geliştirme veritabanına kopyalar; kişisel verileri yolda maskeler. Kopyadaki her yabancı anahtar bir satırı gösterir. Maskelenen her değer her tabloda, her çalıştırmada ve her veritabanında aynıdır; birleştirmeler (join) ve test verileri bozulmaz. Stunt yalnızca sizin verdiğiniz hedefe yazar; başka hiçbir yere veri göndermez.
 
 [English](README.md)
 
@@ -38,11 +38,17 @@ Yapılandırma, kurallar ve rapor biçimi için [İngilizce README](README.md).
 
 Aynı değer, aynı kural ve aynı anahtarla her zaman aynı sonuca döner. Anahtar olmadan eşleme yeniden üretilemez ve geri çevrilemez. Rapor anahtarın kendisini değil, yalnızca kimliğini (`key_id`) içerir.
 
-Sızıntı taraması kaynak değerlerini saklamaz; maskelenen orijinallerin anahtarlı özetlerini tutar ve kopyadaki hücreleri bunlarda arar. KVKK açısından: kopya yalnızca sertifika geçtiğinde oluşur ve sertifika kaynak verisi içermez.
+Sızıntı taraması kaynak değerlerini saklamaz; maskelenen orijinallerin anahtarlı özetlerini tutar ve kopyadaki hücreleri bunlarda arar. Kopya yalnızca sertifika geçtiğinde oluşur ve sertifika kaynak verisi içermez.
 
 ## Motorlar
 
 PostgreSQL, MySQL, MariaDB, SQL Server ve SQLite, her yönde: 25 sıralı motor çiftinin hepsi CI'da yabancı anahtar döngüsü, kendine başvuru ve bileşik anahtar içeren bir şemada sınanır. Hedef şema şimdilik önceden var olmalı.
+
+## KVKK
+
+Maskelenmiş kopya **anonim değil, takma adlandırılmıştır**: anahtarı elinde tutan, bilinen bir değerin maskesini yeniden hesaplayabilir; maskelenmemiş sütunlar da bir kişiyi belirleyebilir. Kopya kişisel veri olmaya devam eder ve her sertifika bunu `classification` alanına yazar. Stunt telemetri göndermez, anahtar rapora, sertifikaya veya hata mesajına yazılmaz.
+
+Üretim verisi kopyalamadan önce [docs/kvkk.md](docs/kvkk.md) belgesini okuyun; güvenlik sorunları için [SECURITY.md](SECURITY.md). Bu belgeler hukuki görüş değildir.
 
 ## Lisans
 

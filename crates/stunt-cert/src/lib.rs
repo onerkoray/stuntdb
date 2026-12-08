@@ -56,7 +56,53 @@ pub struct Check {
 pub struct Certificate {
     pub format: &'static str,
     pub passed: bool,
+    /// What the copy is in data-protection terms; see [`Classification`].
+    pub classification: Classification,
     pub checks: Vec<Check>,
+}
+
+/// What a copy is in data-protection terms. Stunt never calls a copy
+/// anonymous: anonymity (KVKK, the Turkish deletion and anonymisation
+/// regulation's article 10; GDPR recital 26) means nobody can link the data
+/// to a person even with other data, which no tool can prove about data it
+/// cannot see the world around.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Classification {
+    /// Keyed rules were used: whoever holds the key can recompute the mask
+    /// of a known value. Still personal data.
+    Pseudonymised,
+    /// Only `null` and `const` rules: masked values carry nothing, but the
+    /// unmasked columns may still identify people.
+    MaskedWithoutKey,
+    /// Nothing was masked: the copy is personal data as much as the source.
+    NotMasked,
+}
+
+impl Classification {
+    pub fn note(self) -> &'static str {
+        match self {
+            Classification::Pseudonymised => {
+                "pseudonymised: whoever holds the masking key can link masked values to known ones; \
+                 the copy is still personal data under KVKK and GDPR (see docs/kvkk.md)"
+            }
+            Classification::MaskedWithoutKey => {
+                "masked without a key; unmasked columns may still identify people, so treat the copy \
+                 as personal data unless shown otherwise (see docs/kvkk.md)"
+            }
+            Classification::NotMasked => "nothing was masked: the copy is personal data (see docs/kvkk.md)",
+        }
+    }
+
+    fn of(masks: &MaskPlan) -> Self {
+        if masks.rules.is_empty() {
+            Classification::NotMasked
+        } else if masks.rules.values().all(|r| matches!(r, Rule::Null | Rule::Const(_))) {
+            Classification::MaskedWithoutKey
+        } else {
+            Classification::Pseudonymised
+        }
+    }
 }
 
 impl Certificate {
@@ -114,7 +160,12 @@ pub fn certify(inputs: &Inputs<'_>) -> Certificate {
         consistency(inputs),
         distribution(inputs),
     ];
-    Certificate { format: FORMAT, passed: checks.iter().all(|c| c.status != Status::Fail), checks }
+    Certificate {
+        format: FORMAT,
+        passed: checks.iter().all(|c| c.status != Status::Fail),
+        classification: Classification::of(inputs.masks),
+        checks,
+    }
 }
 
 fn verdict(findings: &[Finding], fail: Status) -> Status {

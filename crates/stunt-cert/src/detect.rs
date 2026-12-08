@@ -107,8 +107,8 @@ mod tests {
         assert_eq!(t("10000000146"), Some(Kind::Tckn));
         assert_eq!(classify(&Value::Int(10_000_000_146)), Some(Kind::Tckn));
         assert_eq!(t("4111-1111-1111-1111"), Some(Kind::Card));
-        assert_eq!(t("+90 (532) 555 01 23"), Some(Kind::Phone));
-        assert_eq!(t("0532 555 01 23"), Some(Kind::Phone));
+        assert_eq!(t("+90 (000) 000 01 23"), Some(Kind::Phone));
+        assert_eq!(t("0000 000 01 23"), Some(Kind::Phone));
         assert_eq!(t("Order 2026-11-04"), None);
         assert_eq!(classify(&Value::Int(42)), None);
     }
