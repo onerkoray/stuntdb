@@ -42,7 +42,7 @@ Sızıntı taraması kaynak değerlerini saklamaz; maskelenen orijinallerin anah
 
 ## Motorlar
 
-Bu sürümde PostgreSQL ve SQLite, her iki yönde. MySQL, MariaDB ve SQL Server v0.3'te.
+PostgreSQL, MySQL, MariaDB, SQL Server ve SQLite, her yönde: 25 sıralı motor çiftinin hepsi CI'da yabancı anahtar döngüsü, kendine başvuru ve bileşik anahtar içeren bir şemada sınanır. Hedef şema şimdilik önceden var olmalı.
 
 ## Lisans
 

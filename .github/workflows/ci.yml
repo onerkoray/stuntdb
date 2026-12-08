@@ -70,3 +70,57 @@ jobs:
       - run: rustup toolchain install stable --profile minimal
       - uses: Swatinem/rust-cache@v2
       - run: cargo +stable test --locked -p stunt-cli --test postgres_e2e -- --nocapture
+
+  conformance:
+    name: Every engine pair (PostgreSQL, MySQL, MariaDB, SQL Server, SQLite)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: stunt-ci-only
+        ports: ["5432/tcp"]
+        options: >-
+          --health-cmd "pg_isready -h127.0.0.1 -U postgres"
+          --health-interval 2s --health-timeout 5s --health-retries 30
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: stunt-ci-only
+          MYSQL_ROOT_HOST: "%"
+        ports: ["3306/tcp"]
+        options: >-
+          --health-cmd "mysqladmin ping -h127.0.0.1 --silent"
+          --health-interval 2s --health-timeout 5s --health-retries 30
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: stunt-ci-only
+          MARIADB_ROOT_HOST: "%"
+        ports: ["3306/tcp"]
+        options: >-
+          --health-cmd "mariadb-admin ping -h127.0.0.1 --silent"
+          --health-interval 2s --health-timeout 5s --health-retries 30
+      mssql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_SA_PASSWORD: Stunt-ci-only1
+        ports: ["1433/tcp"]
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P Stunt-ci-only1 -Q 'SELECT 1'"
+          --health-interval 5s --health-timeout 10s --health-retries 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal
+      - uses: Swatinem/rust-cache@v2
+      - name: 25 engine pairs
+        run: cargo +stable test --locked -p stunt-cli --test conformance -- --nocapture
+        env:
+          STUNT_TEST_PG: postgres://postgres:stunt-ci-only@127.0.0.1:${{ job.services.postgres.ports['5432'] }}
+          STUNT_TEST_MYSQL: mysql://root:stunt-ci-only@127.0.0.1:${{ job.services.mysql.ports['3306'] }}
+          STUNT_TEST_MARIADB: mariadb://root:stunt-ci-only@127.0.0.1:${{ job.services.mariadb.ports['3306'] }}
+          STUNT_TEST_MSSQL: sqlserver://sa:Stunt-ci-only1@127.0.0.1:${{ job.services.mssql.ports['1433'] }}

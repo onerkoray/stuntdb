@@ -137,7 +137,7 @@ The target schema must exist (`pg_dump --schema-only` is enough). Stunt refuses 
 
 ## Engines
 
-PostgreSQL and SQLite, in any direction, in this release. MySQL, MariaDB and SQL Server are supported by trueup and arrive in v0.3 after the cross-engine conformance suite covers them.
+PostgreSQL, MySQL, MariaDB, SQL Server and SQLite, in any direction: every one of the 25 ordered pairs is tested in CI on a schema with a foreign-key cycle, a self reference and a composite key. PostgreSQL and SQLite defer the cycle's constraints; MySQL, MariaDB and SQL Server cannot, so Stunt switches their checks off around the inserts and back on after them (SQL Server re-validates every constraint as it does). The target schema must exist; creating it from the source is next on the [roadmap](ROADMAP.md).
 
 ## Report
 
