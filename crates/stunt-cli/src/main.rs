@@ -13,7 +13,7 @@ use stunt_mask::Masker;
 use stunt_cert::{Certificate, Inputs, Status, certify};
 use stunt_subset::{
     Graph, MaskObservations, MaskedColumnReport, SubsetStats, check_target, cycle_guards, mask_slices, plan_masks,
-    sequence_resets, subset, to_plan,
+    plan_tables, render_ddl, sequence_resets, subset, target_table, to_plan,
 };
 use trueup_connect::Connection;
 use trueup_plan::Endpoint;
@@ -51,6 +51,10 @@ struct RunArgs {
     /// Writes into target tables that already hold rows.
     #[arg(long)]
     append: bool,
+    /// Creates source tables missing from the target (types mapped across
+    /// engines; keys and foreign keys kept; no defaults, checks or indexes).
+    #[arg(long)]
+    create_schema: bool,
     /// Writes the run report as JSON.
     #[arg(long, value_name = "FILE")]
     report: Option<PathBuf>,
@@ -228,7 +232,28 @@ async fn run(args: RunArgs) -> Result<()> {
     if let (false, Some(url)) = (args.dry_run, target_url) {
         let mut target = Connection::open(&url).await?;
         report.target = Some(target.display());
-        let target_catalog = target.catalog(&config.schemas).await?;
+        let target_schemas = config
+            .target_schemas
+            .clone()
+            .unwrap_or_else(|| if source.engine() == target.engine() { config.schemas.clone() } else { Vec::new() });
+        let mut target_catalog = target.catalog(&target_schemas).await?;
+        let mut ddl = Vec::new();
+        if args.create_schema {
+            let missing: Vec<usize> = (0..catalog.tables.len())
+                .filter(|&t| target_table(&target_catalog, &catalog.tables[t].name).is_err())
+                .collect();
+            if !missing.is_empty() {
+                let planned = plan_tables(&catalog, &missing, &target_catalog, source.dialect(), target.dialect());
+                ddl = render_ddl(&planned, target.dialect());
+                if args.script.is_none() {
+                    target.execute(&ddl, &[]).await.context("creating the target schema")?;
+                    target_catalog = target.catalog(&target_schemas).await?;
+                    eprintln!("created {} table(s) on {}", planned.len(), target.display());
+                } else {
+                    target_catalog.tables.extend(planned);
+                }
+            }
+        }
         let plan = to_plan(
             &catalog,
             &slices,
@@ -241,7 +266,7 @@ async fn run(args: RunArgs) -> Result<()> {
         let (guard_before, mut after) = cycle_guards(&plan, dialect);
         after.extend(sequence_resets(&plan, &target_catalog, dialect));
         if let Some(path) = &args.script {
-            let mut sql: String = guard_before.iter().map(|s| format!("{s};\n")).collect();
+            let mut sql: String = ddl.iter().chain(&guard_before).map(|s| format!("{s};\n")).collect();
             sql.push_str(&trueup_sql::render_script(&plan, dialect));
             for r in &after {
                 sql.push_str(&r.sql);

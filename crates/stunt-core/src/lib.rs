@@ -70,6 +70,10 @@ pub struct Config {
     /// Schemas to read (engine default when empty).
     #[serde(default)]
     pub schemas: Vec<String>,
+    /// Schemas to look for target tables in. Defaults to `schemas` when
+    /// both sides run the same engine, else to the target's default.
+    #[serde(default)]
+    pub target_schemas: Option<Vec<String>>,
     #[serde(default, rename = "root")]
     pub roots: Vec<Root>,
     #[serde(default)]
