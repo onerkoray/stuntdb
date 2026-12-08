@@ -26,7 +26,8 @@ stunt-core.workspace = true
 stunt-mask.workspace = true
 stunt-subset.workspace = true
 tokio.workspace = true
-trueup-connect.workspace = true
+# The CLI talks to every engine; the browser build only to SQLite.
+trueup-connect = { workspace = true, features = ["postgres", "mysql", "sqlserver"] }
 trueup-plan.workspace = true
 trueup-sql.workspace = true
 

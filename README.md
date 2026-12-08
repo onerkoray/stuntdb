@@ -170,6 +170,10 @@ wrote 6 row(s) to postgres://dev@localhost/shop
 
 `key_id` names the key without revealing it, so you can tell whether two copies were masked alike.
 
+## In the browser
+
+[stunt.korayoner.dev](https://stunt.korayoner.dev) runs the same code compiled to WebAssembly with SQLite: drop a SQLite file, write a `stunt.toml`, keep a key, and download the masked, certified copy. Nothing is uploaded; the page's content security policy forbids it. The synthetic example shows a full run.
+
 ## GitHub Action
 
 ```yaml

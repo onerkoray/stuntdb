@@ -2,3 +2,5 @@
 *.db
 *.db-journal
 /out
+web/pkg
+web/example.db
