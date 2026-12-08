@@ -320,7 +320,8 @@ mod tests {
     fn documented_configurations_parse() {
         let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
         for doc in ["README.md", "docs/migrating-from-neosync.md", "stunt.example.toml"] {
-            let text = std::fs::read_to_string(format!("{root}/{doc}")).unwrap();
+            // Windows checkouts may turn line endings into CRLF.
+            let text = std::fs::read_to_string(format!("{root}/{doc}")).unwrap().replace("\r\n", "\n");
             let blocks: Vec<String> = if doc.ends_with(".toml") {
                 vec![text]
             } else {
