@@ -1,0 +1,54 @@
+[workspace]
+members = ["crates/stunt-core", "crates/stunt-mask", "crates/stunt-subset", "crates/stunt-cli"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+license = "Apache-2.0"
+repository = "https://github.com/onerkoray/stuntdb"
+homepage = "https://stunt.korayoner.dev"
+keywords = ["database", "test-data", "masking", "subset", "anonymization"]
+categories = ["database", "command-line-utilities"]
+
+[workspace.dependencies]
+anyhow = "1"
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+clap = { version = "4.5", features = ["derive", "env"] }
+futures-util = "0.3"
+hex = "0.4"
+hmac = "0.12"
+rusqlite = { version = "0.43", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.10"
+tempfile = "3"
+thiserror = "2"
+tokio = { version = "1", features = ["rt", "macros"] }
+toml = "0.9"
+tokio-postgres = "0.7"
+
+# trueup supplies connections, catalogs, write ordering and SQL rendering.
+trueup-core = { git = "https://github.com/onerkoray/trueup", rev = "4217aa8bfa008a1ccf3d9422c18f83e029386062" }
+trueup-plan = { git = "https://github.com/onerkoray/trueup", rev = "4217aa8bfa008a1ccf3d9422c18f83e029386062" }
+trueup-sql = { git = "https://github.com/onerkoray/trueup", rev = "4217aa8bfa008a1ccf3d9422c18f83e029386062" }
+trueup-connect = { git = "https://github.com/onerkoray/trueup", rev = "4217aa8bfa008a1ccf3d9422c18f83e029386062", default-features = false, features = ["postgres", "sqlite"] }
+
+stunt-core = { path = "crates/stunt-core", version = "0.1.0" }
+stunt-mask = { path = "crates/stunt-mask", version = "0.1.0" }
+stunt-subset = { path = "crates/stunt-subset", version = "0.1.0" }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+dbg_macro = "deny"
+todo = "deny"
+unwrap_used = "warn"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

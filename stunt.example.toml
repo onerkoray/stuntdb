@@ -1,0 +1,29 @@
+# Copy to stunt.toml. URLs can also come from --source/--target or
+# STUNT_SOURCE/STUNT_TARGET.
+source = "postgres://reader@prod.example/shop"
+target = "postgres://dev@localhost/shop"
+schemas = ["public"]
+
+[[root]]
+table = "customer"
+where = "created_at >= now() - interval '90 days'"
+limit = 1000
+
+[[root]]
+table = "currency"
+
+[follow]
+children = 1
+skip = ["audit_log", "event"]
+
+[mask]
+key_env = "STUNT_KEY"
+
+[mask.columns]
+"customer.email" = "email"
+"customer.first_name" = "first_name"
+"customer.last_name" = "last_name"
+"customer.phone" = "digits"
+"customer.tax_id" = "luhn"
+"payment_method.iban" = "iban"
+"session.token" = "null"

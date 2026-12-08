@@ -1,0 +1,490 @@
+//! Deterministic, format-preserving masking.
+//!
+//! Every rule draws its randomness from HMAC-SHA256 keyed with the user's
+//! masking key, over the rule's family name and the original value. So the
+//! same value masked by the same rule gives the same result in every table,
+//! every run and every database: joins on masked columns keep working, and a
+//! refresh next month produces the same fake values. Without the key the
+//! mapping cannot be reproduced or reversed.
+
+use std::fmt;
+use std::str::FromStr;
+
+use hmac::{Hmac, Mac};
+use sha2::Sha256;
+use trueup_core::Value;
+
+type HmacSha256 = Hmac<Sha256>;
+
+/// Shortest key accepted, in bytes.
+pub const MIN_KEY_LEN: usize = 16;
+
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum MaskError {
+    #[error("the masking key must be at least {MIN_KEY_LEN} bytes")]
+    ShortKey,
+    #[error(
+        "unknown mask rule `{0}` (expected keep, null, const:<text>, hash[:<len>], email, first_name, last_name, full_name, digits, luhn or iban)"
+    )]
+    UnknownRule(String),
+    #[error("rule `{rule}` cannot mask a {kind} value")]
+    Unsupported { rule: String, kind: &'static str },
+    #[error("`{0}` is not an IBAN")]
+    NotIban(String),
+}
+
+pub type Result<T, E = MaskError> = std::result::Result<T, E>;
+
+/// How one column is masked.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum Rule {
+    /// Copied as is.
+    Keep,
+    /// Always NULL.
+    Null,
+    /// The same text for every row.
+    Const(String),
+    /// Hex digest of the given length (text) or a 53-bit number (integers).
+    Hash(usize),
+    /// `first.last.xxxxxx@example.com`.
+    Email,
+    FirstName,
+    LastName,
+    FullName,
+    /// Every digit replaced, everything else kept: phone numbers, national
+    /// IDs, postcodes. A leading non-zero digit stays non-zero.
+    Digits,
+    /// [`Rule::Digits`], then the last digit fixed so the Luhn check passes
+    /// (card numbers, many national IDs).
+    Luhn,
+    /// Country code and spacing kept, the rest replaced, check digits
+    /// recomputed so the result is a valid IBAN.
+    Iban,
+}
+
+impl Rule {
+    /// Family name: values masked by rules of one family agree.
+    fn domain(&self) -> &'static str {
+        match self {
+            Rule::Keep => "keep",
+            Rule::Null => "null",
+            Rule::Const(_) => "const",
+            Rule::Hash(_) => "hash",
+            Rule::Email => "email",
+            Rule::FirstName => "first_name",
+            Rule::LastName => "last_name",
+            Rule::FullName => "full_name",
+            Rule::Digits => "digits",
+            Rule::Luhn => "luhn",
+            Rule::Iban => "iban",
+        }
+    }
+
+    /// Whether the rule replaces values (everything except `keep`).
+    pub fn masks(&self) -> bool {
+        *self != Rule::Keep
+    }
+}
+
+impl FromStr for Rule {
+    type Err = MaskError;
+
+    fn from_str(s: &str) -> Result<Self> {
+        let (head, arg) = match s.split_once(':') {
+            Some((h, a)) => (h.trim(), Some(a)),
+            None => (s.trim(), None),
+        };
+        let rule = match (head, arg) {
+            ("keep", None) => Rule::Keep,
+            ("null", None) => Rule::Null,
+            ("const", Some(text)) => Rule::Const(text.to_owned()),
+            ("hash", None) => Rule::Hash(16),
+            ("hash", Some(n)) => match n.trim().parse::<usize>() {
+                Ok(n) if (4..=64).contains(&n) => Rule::Hash(n),
+                _ => return Err(MaskError::UnknownRule(s.to_owned())),
+            },
+            ("email", None) => Rule::Email,
+            ("first_name", None) => Rule::FirstName,
+            ("last_name", None) => Rule::LastName,
+            ("full_name", None) => Rule::FullName,
+            ("digits", None) => Rule::Digits,
+            ("luhn", None) => Rule::Luhn,
+            ("iban", None) => Rule::Iban,
+            _ => return Err(MaskError::UnknownRule(s.to_owned())),
+        };
+        Ok(rule)
+    }
+}
+
+impl fmt::Display for Rule {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Rule::Const(text) => write!(f, "const:{text}"),
+            Rule::Hash(16) => f.write_str("hash"),
+            Rule::Hash(n) => write!(f, "hash:{n}"),
+            other => f.write_str(other.domain()),
+        }
+    }
+}
+
+/// Applies rules with one key.
+#[derive(Clone)]
+pub struct Masker {
+    key: Vec<u8>,
+}
+
+impl fmt::Debug for Masker {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Masker").field("key_id", &self.key_id()).finish()
+    }
+}
+
+impl Masker {
+    pub fn new(key: &[u8]) -> Result<Self> {
+        if key.len() < MIN_KEY_LEN {
+            return Err(MaskError::ShortKey);
+        }
+        Ok(Self { key: key.to_vec() })
+    }
+
+    /// A public name for the key: lets a report say which key masked a copy
+    /// without revealing the key.
+    pub fn key_id(&self) -> String {
+        hex::encode(&Stream::new(&self.key, "key-id", b"").block()[..6])
+    }
+
+    /// Masks one value. NULL stays NULL under every rule.
+    pub fn apply(&self, rule: &Rule, value: &Value) -> Result<Value> {
+        if matches!(value, Value::Null) || *rule == Rule::Keep {
+            return Ok(value.clone());
+        }
+        let unsupported = || MaskError::Unsupported { rule: rule.to_string(), kind: kind(value) };
+        let input = match value {
+            Value::Text(s) => s.clone(),
+            Value::Int(i) => i.to_string(),
+            _ if matches!(rule, Rule::Null | Rule::Const(_)) => String::new(),
+            _ => return Err(unsupported()),
+        };
+        let mut st = Stream::new(&self.key, rule.domain(), input.as_bytes());
+        let text = |s: String| Ok(Value::Text(s));
+        match (rule, value) {
+            (Rule::Keep, _) => Ok(value.clone()),
+            (Rule::Null, _) => Ok(Value::Null),
+            (Rule::Const(c), _) => text(c.clone()),
+            (Rule::Hash(n), Value::Text(_)) => {
+                let mut out = String::new();
+                while out.len() < *n {
+                    out.push_str(&hex::encode(st.block()));
+                }
+                out.truncate(*n);
+                text(out)
+            }
+            (Rule::Hash(_), Value::Int(_)) => Ok(Value::Int(i128::from(st.next_u64() & ((1 << 53) - 1)))),
+            (Rule::Email, Value::Text(_)) => {
+                let first = pick(&mut st, FIRST).to_ascii_lowercase();
+                let last = pick(&mut st, LAST).to_ascii_lowercase();
+                let tag = hex::encode(&st.block()[..3]);
+                text(format!("{first}.{last}.{tag}@example.com"))
+            }
+            (Rule::FirstName, Value::Text(_)) => text(pick(&mut st, FIRST).to_owned()),
+            (Rule::LastName, Value::Text(_)) => text(pick(&mut st, LAST).to_owned()),
+            (Rule::FullName, Value::Text(_)) => {
+                let first = pick(&mut st, FIRST);
+                text(format!("{first} {}", pick(&mut st, LAST)))
+            }
+            (Rule::Digits, Value::Text(s)) => text(digits(s, &mut st)),
+            (Rule::Luhn, Value::Text(s)) => text(luhn(digits(s, &mut st))),
+            (Rule::Digits | Rule::Luhn, Value::Int(i)) => {
+                let masked = digits(&i.unsigned_abs().to_string(), &mut st);
+                let masked = if *rule == Rule::Luhn { luhn(masked) } else { masked };
+                let n: i128 = masked.parse().map_err(|_| unsupported())?;
+                Ok(Value::Int(if *i < 0 { -n } else { n }))
+            }
+            (Rule::Iban, Value::Text(s)) => iban(s, &mut st).map(Value::Text),
+            _ => Err(unsupported()),
+        }
+    }
+}
+
+fn kind(value: &Value) -> &'static str {
+    match value {
+        Value::Null => "null",
+        Value::Bool(_) => "boolean",
+        Value::Int(_) => "integer",
+        Value::Decimal(_) => "decimal",
+        Value::Float(_) => "float",
+        Value::Text(_) => "text",
+        Value::Bytes(_) => "binary",
+        Value::Date(_) => "date",
+        Value::Time(_) => "time",
+        Value::Timestamp(_) | Value::TimestampTz(_) => "timestamp",
+        Value::Uuid(_) => "uuid",
+        Value::Json(_) => "json",
+        Value::Other { .. } => "other",
+    }
+}
+
+/// Counter-mode HMAC: an endless, keyed, deterministic byte stream.
+struct Stream {
+    mac: HmacSha256,
+    counter: u32,
+    buf: [u8; 32],
+    pos: usize,
+}
+
+impl Stream {
+    fn new(key: &[u8], domain: &str, input: &[u8]) -> Self {
+        // `new_from_slice` accepts any key length for HMAC.
+        let mut mac = <HmacSha256 as Mac>::new_from_slice(key).unwrap_or_else(|_| unreachable!());
+        mac.update(b"stunt/1\0");
+        mac.update(domain.as_bytes());
+        mac.update(b"\0");
+        mac.update(input);
+        Self { mac, counter: 0, buf: [0; 32], pos: 32 }
+    }
+
+    fn block(&mut self) -> [u8; 32] {
+        let mut mac = self.mac.clone();
+        mac.update(&self.counter.to_be_bytes());
+        self.counter += 1;
+        mac.finalize().into_bytes().into()
+    }
+
+    fn next_u64(&mut self) -> u64 {
+        if self.pos + 8 > 32 {
+            self.buf = self.block();
+            self.pos = 0;
+        }
+        let mut b = [0u8; 8];
+        b.copy_from_slice(&self.buf[self.pos..self.pos + 8]);
+        self.pos += 8;
+        u64::from_be_bytes(b)
+    }
+
+    /// Uniform in `0..n` (bias below 2⁻⁵⁰ for the small `n` used here).
+    fn below(&mut self, n: u64) -> u64 {
+        self.next_u64() % n
+    }
+}
+
+fn pick<'a>(st: &mut Stream, list: &[&'a str]) -> &'a str {
+    list[st.below(list.len() as u64) as usize]
+}
+
+fn digit(n: u64) -> char {
+    char::from(b'0' + n as u8)
+}
+
+fn digits(s: &str, st: &mut Stream) -> String {
+    let mut first = true;
+    s.chars()
+        .map(|c| {
+            if !c.is_ascii_digit() {
+                return c;
+            }
+            let keep_nonzero = first && c != '0';
+            first = false;
+            if keep_nonzero { digit(1 + st.below(9)) } else { digit(st.below(10)) }
+        })
+        .collect()
+}
+
+/// Rewrites the last digit so the digits pass the Luhn check.
+fn luhn(s: String) -> String {
+    let positions: Vec<usize> = s.char_indices().filter(|(_, c)| c.is_ascii_digit()).map(|(i, _)| i).collect();
+    let Some((&last, payload)) = positions.split_last() else { return s };
+    let bytes = s.as_bytes();
+    let sum: u32 = payload
+        .iter()
+        .rev()
+        .enumerate()
+        .map(|(i, &p)| {
+            let d = u32::from(bytes[p] - b'0');
+            if i % 2 == 0 {
+                let x = d * 2;
+                if x > 9 { x - 9 } else { x }
+            } else {
+                d
+            }
+        })
+        .sum();
+    let check = (10 - sum % 10) % 10;
+    let mut out = s.into_bytes();
+    out[last] = b'0' + check as u8;
+    String::from_utf8(out).unwrap_or_default()
+}
+
+fn iban(s: &str, st: &mut Stream) -> Result<String> {
+    let bad = || MaskError::NotIban(s.to_owned());
+    let compact: Vec<(usize, char)> = s.char_indices().filter(|(_, c)| !c.is_whitespace()).collect();
+    if compact.len() < 5
+        || !compact[..2].iter().all(|(_, c)| c.is_ascii_alphabetic())
+        || !compact[2..4].iter().all(|(_, c)| c.is_ascii_digit())
+        || !compact[4..].iter().all(|(_, c)| c.is_ascii_alphanumeric())
+    {
+        return Err(bad());
+    }
+    let mut chars: Vec<char> = s.chars().collect();
+    // Byte offsets of an ASCII-only IBAN equal char offsets once whitespace
+    // is ASCII; map through char positions to stay correct regardless.
+    let index: Vec<usize> = s.char_indices().map(|(i, _)| i).collect();
+    let at = |byte: usize| index.iter().position(|&i| i == byte).unwrap_or(0);
+    for &(byte, c) in &compact[4..] {
+        chars[at(byte)] = if c.is_ascii_digit() { digit(st.below(10)) } else { char::from(b'A' + st.below(26) as u8) };
+    }
+    let country: String = compact[..2].iter().map(|(_, c)| c.to_ascii_uppercase()).collect();
+    let bban: String = compact[4..].iter().map(|&(b, _)| chars[at(b)]).collect();
+    let mut rem: u32 = 0;
+    for c in bban.chars().chain(country.chars()).chain("00".chars()) {
+        let v = c.to_digit(36).ok_or_else(bad)?;
+        rem = if v >= 10 { (rem * 100 + v) % 97 } else { (rem * 10 + v) % 97 };
+    }
+    let check = 98 - rem;
+    chars[at(compact[2].0)] = digit(u64::from(check / 10));
+    chars[at(compact[3].0)] = digit(u64::from(check % 10));
+    Ok(chars.into_iter().collect())
+}
+
+const FIRST: &[&str] = &[
+    "Ada", "Aylin", "Bora", "Can", "Cem", "Defne", "Deniz", "Ece", "Elif", "Emre", "Eren", "Ilker", "Kaan", "Lale",
+    "Mert", "Nazli", "Oya", "Selin", "Sinan", "Tarik", "Umut", "Yusuf", "Zeynep", "Alice", "Amara", "Ana", "Arjun",
+    "Ben", "Chen", "Clara", "Daniel", "Elena", "Farah", "Hana", "Ivan", "Jonas", "Kenji", "Leila", "Lucas", "Maya",
+    "Mateo", "Nina", "Omar", "Priya", "Rosa", "Sven", "Tomas", "Yara",
+];
+
+const LAST: &[&str] = &[
+    "Acar", "Aksoy", "Arslan", "Aydin", "Bayram", "Celik", "Demir", "Dogan", "Erdem", "Gunes", "Kaya", "Kilic",
+    "Korkmaz", "Ozturk", "Polat", "Sahin", "Tekin", "Uysal", "Yalcin", "Yildiz", "Anders", "Baker", "Costa", "Dubois",
+    "Eriksen", "Fischer", "Garcia", "Haddad", "Ito", "Jensen", "Kowalski", "Larsen", "Moreau", "Novak", "Okafor",
+    "Patel", "Quinn", "Rossi", "Silva", "Tanaka", "Ueda", "Varga", "Weber", "Xu", "Young", "Zimmer", "Lind", "Morales",
+];
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use super::*;
+
+    fn m() -> Masker {
+        Masker::new(b"0123456789abcdef0123").unwrap()
+    }
+
+    fn text(v: Value) -> String {
+        match v {
+            Value::Text(s) => s,
+            other => panic!("not text: {other:?}"),
+        }
+    }
+
+    fn luhn_ok(s: &str) -> bool {
+        let d: Vec<u32> = s.chars().filter_map(|c| c.to_digit(10)).collect();
+        let sum: u32 = d
+            .iter()
+            .rev()
+            .enumerate()
+            .map(|(i, &x)| {
+                if i % 2 == 1 {
+                    let y = x * 2;
+                    if y > 9 { y - 9 } else { y }
+                } else {
+                    x
+                }
+            })
+            .sum();
+        sum.is_multiple_of(10)
+    }
+
+    fn iban_ok(s: &str) -> bool {
+        let c: String = s.chars().filter(|c| !c.is_whitespace()).collect();
+        let r: String = c[4..].chars().chain(c[..4].chars()).collect();
+        let mut rem = 0u32;
+        for ch in r.chars() {
+            let v = ch.to_digit(36).unwrap();
+            rem = if v >= 10 { (rem * 100 + v) % 97 } else { (rem * 10 + v) % 97 };
+        }
+        rem == 1
+    }
+
+    #[test]
+    fn rules_round_trip_through_text() {
+        for s in ["keep", "null", "const:n/a", "hash", "hash:8", "email", "full_name", "digits", "luhn", "iban"] {
+            assert_eq!(s.parse::<Rule>().unwrap().to_string(), s);
+        }
+        assert!("hash:2".parse::<Rule>().is_err());
+        assert!("phone".parse::<Rule>().is_err());
+    }
+
+    #[test]
+    fn short_keys_are_refused() {
+        assert_eq!(Masker::new(b"short").unwrap_err(), MaskError::ShortKey);
+    }
+
+    #[test]
+    fn same_key_and_value_give_the_same_mask() {
+        let v = Value::Text("koray@example.org".into());
+        assert_eq!(m().apply(&Rule::Email, &v), m().apply(&Rule::Email, &v));
+        let other = Masker::new(b"another key, 16+ bytes").unwrap();
+        assert_ne!(m().apply(&Rule::Email, &v), other.apply(&Rule::Email, &v));
+        assert_ne!(m().key_id(), other.key_id());
+        assert_eq!(m().key_id().len(), 12);
+    }
+
+    #[test]
+    fn null_stays_null() {
+        for rule in [Rule::Email, Rule::Const("x".into()), Rule::Iban, Rule::Hash(8)] {
+            assert_eq!(m().apply(&rule, &Value::Null).unwrap(), Value::Null);
+        }
+    }
+
+    #[test]
+    fn digits_keep_the_format() {
+        let out = text(m().apply(&Rule::Digits, &Value::Text("+90 (532) 555-01 23".into())).unwrap());
+        assert_eq!(out.len(), "+90 (532) 555-01 23".len());
+        assert!(out.starts_with('+') && out.as_bytes()[1] != b'0');
+        assert_eq!(out.chars().filter(char::is_ascii_digit).count(), 12);
+        assert_ne!(out, "+90 (532) 555-01 23");
+        let Value::Int(n) = m().apply(&Rule::Digits, &Value::Int(-40_017)).unwrap() else { panic!() };
+        assert!((-99_999..=-10_000).contains(&n));
+    }
+
+    #[test]
+    fn luhn_results_validate() {
+        for card in ["4111 1111 1111 1111", "5500-0000-0000-0004", "10000000146"] {
+            let out = text(m().apply(&Rule::Luhn, &Value::Text(card.into())).unwrap());
+            assert!(luhn_ok(&out), "{out}");
+            assert_eq!(out.len(), card.len());
+        }
+        let Value::Int(n) = m().apply(&Rule::Luhn, &Value::Int(79_927_398_713)).unwrap() else { panic!() };
+        assert!(luhn_ok(&n.to_string()));
+    }
+
+    #[test]
+    fn ibans_stay_valid_and_keep_their_country() {
+        assert!(iban_ok("GB82 WEST 1234 5698 7654 32"));
+        for iban in ["GB82 WEST 1234 5698 7654 32", "TR330006100519786457841326", "DE89370400440532013000"] {
+            let out = text(m().apply(&Rule::Iban, &Value::Text(iban.into())).unwrap());
+            assert!(iban_ok(&out), "{out}");
+            assert_eq!(&out[..2], &iban[..2]);
+            assert_eq!(out.len(), iban.len());
+            assert_ne!(out, iban);
+        }
+        assert!(matches!(m().apply(&Rule::Iban, &Value::Text("not one".into())), Err(MaskError::NotIban(_))));
+    }
+
+    #[test]
+    fn names_and_hashes() {
+        let v = Value::Text("Koray Öner".into());
+        let full = text(m().apply(&Rule::FullName, &v).unwrap());
+        assert_eq!(full.split(' ').count(), 2);
+        assert_eq!(text(m().apply(&Rule::Hash(40), &v).unwrap()).len(), 40);
+        let email = text(m().apply(&Rule::Email, &v).unwrap());
+        assert!(email.ends_with("@example.com") && email.matches('.').count() == 3, "{email}");
+    }
+
+    #[test]
+    fn unsupported_types_are_reported() {
+        let err = m().apply(&Rule::Email, &Value::Bool(true)).unwrap_err();
+        assert_eq!(err, MaskError::Unsupported { rule: "email".into(), kind: "boolean" });
+        assert_eq!(m().apply(&Rule::Null, &Value::Bool(true)).unwrap(), Value::Null);
+    }
+}
