@@ -43,7 +43,7 @@ Get the archive for your platform from the [latest release](https://github.com/o
 To install this version from source, use Rust 1.89 or later.
 
 ```console
-cargo install --locked --git https://github.com/onerkoray/stuntdb --tag v0.3.0 stunt-cli
+cargo install --locked --git https://github.com/onerkoray/stuntdb --tag v0.4.0 stunt-cli
 ```
 
 ## Configure
@@ -177,7 +177,7 @@ wrote 6 row(s) to postgres://dev@localhost/shop
 ## GitHub Action
 
 ```yaml
-- uses: onerkoray/stuntdb@v0.3.0
+- uses: onerkoray/stuntdb@v0.4.0
   with:
     config: stunt.toml
     args: --create-schema
