@@ -168,6 +168,21 @@ wrote 6 row(s) to postgres://dev@localhost/shop
 
 `key_id` names the key without revealing it, so you can tell whether two copies were masked alike.
 
+## GitHub Action
+
+```yaml
+- uses: onerkoray/stuntdb@v0.3.0
+  with:
+    config: stunt.toml
+    args: --create-schema
+  env:
+    STUNT_KEY: ${{ secrets.STUNT_KEY }}
+    STUNT_SOURCE: ${{ secrets.STUNT_SOURCE }}
+    STUNT_TARGET: ${{ secrets.STUNT_TARGET }}
+```
+
+The action installs a release for the runner (Linux x64, macOS arm64 or x64, Windows x64), verifies its SHA-256, runs `stunt run`, puts Stunt's output in the job summary and exposes `exit-code`, `certificate` and `report` (paths of the JSON files). A failed certificate exits 3 and fails the step before anything is written. Keep the key and connection URLs in secrets and pass them as environment variables, never in `args`.
+
 ## Data protection (KVKK, GDPR)
 
 A masked copy is **pseudonymised, not anonymous**: whoever holds the key can recompute the mask of a known value, and unmasked columns may still single people out. It remains personal data, and every certificate says so in its `classification`. Stunt sends no telemetry and writes nowhere but the target you name; the key never appears in reports, certificates or error messages.

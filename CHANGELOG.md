@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- GitHub Action (`uses: onerkoray/stuntdb@…`): installs a verified release for the runner, runs `stunt run`, writes the job summary and exposes the exit code, certificate and report paths. Tested in CI on Linux, macOS and Windows with synthetic SQLite data.
+
 ## 0.3.0
 
 - `--refresh`: updates an earlier copy in place with only the difference (inserts, column-level updates, deletes) in one foreign-key-ordered transaction, compared the way trueup compares rows. A refreshed copy equals a fresh one; with nothing changed, every engine pair refreshes to zero writes. The report gains a `refresh` section.
