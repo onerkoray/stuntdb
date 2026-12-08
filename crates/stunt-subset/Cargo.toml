@@ -1,0 +1,31 @@
+[package]
+name = "stunt-subset"
+description = "Referentially complete, masked database subsets for Stunt"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[dependencies]
+futures-util.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+stunt-core.workspace = true
+stunt-mask.workspace = true
+thiserror.workspace = true
+trueup-connect.workspace = true
+trueup-core.workspace = true
+trueup-plan.workspace = true
+trueup-sql.workspace = true
+
+[dev-dependencies]
+rusqlite.workspace = true
+tempfile.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true
