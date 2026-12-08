@@ -42,7 +42,7 @@ Sızıntı taraması kaynak değerlerini saklamaz; maskelenen orijinallerin anah
 
 ## Motorlar
 
-PostgreSQL, MySQL, MariaDB, SQL Server ve SQLite, her yönde: 25 sıralı motor çiftinin hepsi CI'da yabancı anahtar döngüsü, kendine başvuru ve bileşik anahtar içeren bir şemada sınanır. Hedef şema şimdilik önceden var olmalı.
+PostgreSQL, MySQL, MariaDB, SQL Server ve SQLite, her yönde: 25 sıralı motor çiftinin hepsi CI'da yabancı anahtar döngüsü, kendine başvuru ve bileşik anahtar içeren bir şemada sınanır. Hedef şema önceden var olabilir ya da `--create-schema` eksik tabloları kaynaktan oluşturur: anahtarlar ve yabancı anahtarlar korunur, tipler hedef motora eşlenir; varsayılan değerler, kontroller, indeksler ve hesaplanan sütunlar alınmaz.
 
 ## KVKK
 

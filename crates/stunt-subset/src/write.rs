@@ -68,6 +68,11 @@ pub fn to_plan(
         let mut picked = Vec::new();
         let mut columns = Vec::new();
         for c in order {
+            // Generated values derive from inputs that may be masked: never
+            // copy them, let the target compute its own.
+            if src.columns[c].generated {
+                continue;
+            }
             let name = &src.columns[c].name;
             let Some(tc) = dst.column(name) else {
                 return Err(SubsetError::MissingTargetColumn { table: dst.name.clone(), column: name.clone() });

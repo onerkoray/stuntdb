@@ -133,11 +133,11 @@ The leak scan never holds source values: it keeps keyed digests of the masked or
 
 ## Target
 
-The target schema must exist (`pg_dump --schema-only` is enough). Stunt refuses to write into tables that already hold rows unless you pass `--append`. `--script out.sql` writes the inserts as a reviewable script instead, `--dry-run` reads, masks and certifies without touching a target. On PostgreSQL, serial and identity sequences are moved past the copied keys in the same transaction, so the application's next insert does not collide with a copied row.
+The target schema must exist (`pg_dump --schema-only` is enough), or pass `--create-schema`. Stunt refuses to write into tables that already hold rows unless you pass `--append`. `--script out.sql` writes the inserts as a reviewable script instead, `--dry-run` reads, masks and certifies without touching a target. On PostgreSQL, serial and identity sequences are moved past the copied keys in the same transaction, so the application's next insert does not collide with a copied row.
 
 ## Engines
 
-PostgreSQL, MySQL, MariaDB, SQL Server and SQLite, in any direction: every one of the 25 ordered pairs is tested in CI on a schema with a foreign-key cycle, a self reference and a composite key. PostgreSQL and SQLite defer the cycle's constraints; MySQL, MariaDB and SQL Server cannot, so Stunt switches their checks off around the inserts and back on after them (SQL Server re-validates every constraint as it does). The target schema must exist; creating it from the source is next on the [roadmap](ROADMAP.md).
+PostgreSQL, MySQL, MariaDB, SQL Server and SQLite, in any direction: every one of the 25 ordered pairs is tested in CI on a schema with a foreign-key cycle, a self reference and a composite key. PostgreSQL and SQLite defer the cycle's constraints; MySQL, MariaDB and SQL Server cannot, so Stunt switches their checks off around the inserts and back on after them (SQL Server re-validates every constraint as it does). The target schema can exist already, or `--create-schema` creates the missing tables from the source: PostgreSQL to PostgreSQL and SQLite to SQLite keep the source's types; other pairs map each column to the target's nearest type, keeping lengths, precision and scale where the source catalog records them. Primary keys, unique constraints and foreign keys are recreated (deferrable where the target can defer); defaults, checks, indexes, triggers and identity properties are not, and generated columns are left out because their values would derive from unmasked inputs. Both modes are tested across all 25 pairs: 50 runs.
 
 ## Report
 

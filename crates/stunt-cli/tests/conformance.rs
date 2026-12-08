@@ -154,17 +154,31 @@ async fn mssql_client(
 
 /// A fresh database holding the schema (and the rows, for a source);
 /// returns its connection URL.
-async fn create(e: Engine, name: &str, dir: &std::path::Path, with_rows: bool) -> String {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Fill {
+    /// Schema and rows: a source.
+    Rows,
+    /// Schema only: a target made by hand.
+    Schema,
+    /// Nothing: a target for `--create-schema`.
+    Empty,
+}
+
+async fn create(e: Engine, name: &str, dir: &std::path::Path, fill: Fill) -> String {
     let base = e.base().unwrap();
-    let mut sql = vec![e.ddl()];
-    sql.extend(e.ddl_after());
-    if with_rows {
+    let mut sql = Vec::new();
+    if fill != Fill::Empty {
+        sql.push(e.ddl());
+        sql.extend(e.ddl_after());
+    }
+    if fill == Fill::Rows {
         sql.extend(e.data());
     }
     match e {
         Engine::Sqlite => {
             let path = dir.join(format!("{name}.db"));
             let c = rusqlite::Connection::open(&path).unwrap();
+            c.execute_batch("PRAGMA user_version = 1").unwrap();
             for s in &sql {
                 c.execute_batch(s).unwrap();
             }
@@ -289,12 +303,17 @@ children = 0
     let want_emps = expected_employees() as i64;
 
     for &src in &engines {
-        let source = create(src, &format!("stunt_c{pid}_{}", src.tag()), dir.path(), true).await;
-        for &dst in &engines {
-            let pair = format!("{} -> {}", src.tag(), dst.tag());
-            let target = create(dst, &format!("stunt_c{pid}_{}_{}", src.tag(), dst.tag()), dir.path(), false).await;
+        let source = create(src, &format!("stunt_c{pid}_{}", src.tag()), dir.path(), Fill::Rows).await;
+        for (&dst, created) in engines.iter().flat_map(|d| [(d, false), (d, true)]) {
+            let pair = format!("{} -> {}{}", src.tag(), dst.tag(), if created { " (created)" } else { "" });
+            let name = format!("stunt_c{pid}_{}_{}{}", src.tag(), dst.tag(), if created { "_new" } else { "" });
+            let target = create(dst, &name, dir.path(), if created { Fill::Empty } else { Fill::Schema }).await;
+            let mut args = vec!["run", "-c", cfg.to_str().unwrap(), "--source", &source, "--target", &target];
+            if created {
+                args.push("--create-schema");
+            }
             let out = Command::new(env!("CARGO_BIN_EXE_stunt"))
-                .args(["run", "-c", cfg.to_str().unwrap(), "--source", &source, "--target", &target])
+                .args(&args)
                 .env("STUNT_KEY", "conformance key 0001")
                 .output()
                 .unwrap();
