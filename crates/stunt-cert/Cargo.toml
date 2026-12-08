@@ -1,0 +1,22 @@
+[package]
+name = "stunt-cert"
+description = "Proof certificate for Stunt copies: integrity, leaks, unmasked personal data, k-anonymity, formats, drift"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+stunt-core.workspace = true
+stunt-mask.workspace = true
+stunt-subset.workspace = true
+trueup-core.workspace = true
+
+[lints]
+workspace = true

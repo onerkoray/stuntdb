@@ -29,6 +29,11 @@
 //! "customer.email" = "email"
 //! "customer.full_name" = "full_name"
 //! "customer.phone" = "digits"
+//!
+//! [certificate]
+//! k = 5
+//! quasi_identifiers = ["customer.postcode", "customer.birth_year"]
+//! distribution = ["customer.country"]
 //! ```
 
 use std::collections::BTreeMap;
@@ -73,6 +78,72 @@ pub struct Config {
     pub references: Vec<Reference>,
     #[serde(default)]
     pub mask: Mask,
+    #[serde(default)]
+    pub certificate: Certificate,
+}
+
+/// Thresholds for the certificate. Checks without configuration still run
+/// (integrity, leaks, unmasked personal data, formats, consistency).
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Certificate {
+    /// Smallest group size for k-anonymity.
+    #[serde(default = "five")]
+    pub k: usize,
+    /// `"table.column"` quasi-identifiers; columns of one table form one key.
+    #[serde(default)]
+    pub quasi_identifiers: Vec<String>,
+    /// Share of rows allowed in groups smaller than `k` (0 to 1).
+    #[serde(default)]
+    pub max_below_k: f64,
+    /// `"table.column"` whose value distribution the slice should keep.
+    #[serde(default)]
+    pub distribution: Vec<String>,
+    /// Largest total variation distance allowed (0 = identical, 1 = disjoint).
+    #[serde(default = "quarter")]
+    pub max_drift: f64,
+    /// Unmasked columns that look personal: `fail` or `warn`.
+    #[serde(default)]
+    pub unmasked_pii: Severity,
+    /// Columns known not to be personal even if they look it.
+    #[serde(default)]
+    pub not_pii: Vec<String>,
+}
+
+impl Default for Certificate {
+    fn default() -> Self {
+        Self {
+            k: 5,
+            quasi_identifiers: Vec::new(),
+            max_below_k: 0.0,
+            distribution: Vec::new(),
+            max_drift: 0.25,
+            unmasked_pii: Severity::Fail,
+            not_pii: Vec::new(),
+        }
+    }
+}
+
+fn five() -> usize {
+    5
+}
+
+fn quarter() -> f64 {
+    0.25
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Severity {
+    #[default]
+    Fail,
+    Warn,
+}
+
+/// Splits `"schema.table.column"` or `"table.column"`.
+pub fn split_column(spec: &str) -> Option<(TableName, String)> {
+    let (table, column) = spec.rsplit_once('.')?;
+    (!table.is_empty() && !column.is_empty()).then(|| (TableName::parse(table), column.to_owned()))
 }
 
 /// Where a subset starts.
@@ -181,6 +252,20 @@ impl Config {
                 )));
             }
         }
+        let c = &self.certificate;
+        if c.k < 2 {
+            return Err(ConfigError::Invalid("certificate.k must be at least 2".into()));
+        }
+        if !(0.0..=1.0).contains(&c.max_below_k) || !(0.0..=1.0).contains(&c.max_drift) {
+            return Err(ConfigError::Invalid(
+                "certificate.max_below_k and max_drift are shares between 0 and 1".into(),
+            ));
+        }
+        for spec in c.quasi_identifiers.iter().chain(&c.distribution).chain(&c.not_pii) {
+            if split_column(spec).is_none() {
+                return Err(ConfigError::Invalid(format!("certificate column `{spec}` must be \"table.column\"")));
+            }
+        }
         self.masked_columns().map(|_| ())
     }
 
@@ -188,15 +273,12 @@ impl Config {
     pub fn masked_columns(&self) -> Result<Vec<MaskedColumn>> {
         let mut out = Vec::new();
         for (spec, rule) in &self.mask.columns {
-            let Some((table, column)) = spec.rsplit_once('.') else {
+            let Some((table, column)) = split_column(spec) else {
                 return Err(ConfigError::MaskColumn(spec.clone()));
             };
-            if table.is_empty() || column.is_empty() {
-                return Err(ConfigError::MaskColumn(spec.clone()));
-            }
             let rule: Rule = rule.parse().map_err(|source| ConfigError::MaskRule { column: spec.clone(), source })?;
             if rule.masks() {
-                out.push(MaskedColumn { table: TableName::parse(table), column: column.to_owned(), rule });
+                out.push(MaskedColumn { table, column, rule });
             }
         }
         Ok(out)

@@ -1201,8 +1201,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7da8b5736845d9f2fcb837ea5d9e2628564b3b043a70948a3f0b778838c5fb4f"
 
 [[package]]
+name = "stunt-cert"
+version = "0.2.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "stunt-core",
+ "stunt-mask",
+ "stunt-subset",
+ "trueup-core",
+]
+
+[[package]]
 name = "stunt-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -1210,6 +1222,7 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
+ "stunt-cert",
  "stunt-core",
  "stunt-mask",
  "stunt-subset",
@@ -1223,7 +1236,7 @@ dependencies = [
 
 [[package]]
 name = "stunt-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "stunt-mask",
@@ -1234,7 +1247,7 @@ dependencies = [
 
 [[package]]
 name = "stunt-mask"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "hex",
  "hmac 0.12.1",
@@ -1245,7 +1258,7 @@ dependencies = [
 
 [[package]]
 name = "stunt-subset"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "futures-util",
  "rusqlite",

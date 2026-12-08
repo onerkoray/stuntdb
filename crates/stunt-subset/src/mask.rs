@@ -1,11 +1,11 @@
 //! Resolving masking rules to catalog columns and applying them.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use serde::Serialize;
 use stunt_core::MaskedColumn;
 use stunt_mask::{Masker, Rule};
-use trueup_core::Catalog;
+use trueup_core::{Catalog, Value};
 
 use crate::graph::{Graph, table_index};
 use crate::read::TableSlice;
@@ -80,14 +80,48 @@ pub fn plan_masks(catalog: &Catalog, graph: &Graph, columns: &[MaskedColumn]) ->
     }
 }
 
+/// What masking saw, kept as keyed digests so the certificate can prove
+/// that no source value survived without holding any source value.
+#[derive(Clone, Debug, Default)]
+pub struct MaskObservations {
+    /// Digests of masked source values (text, five characters or more).
+    pub originals: HashSet<[u8; 16]>,
+    /// Masked values worth looking for inside longer text, in [`compact`]
+    /// form: those with a digit or an `@` (e-mail addresses, phone and card
+    /// numbers, IBANs). Plain words would match common words by chance.
+    pub searchable: HashSet<[u8; 16]>,
+    /// Lengths (in characters) of the compact searchable values.
+    pub search_lengths: BTreeSet<usize>,
+    /// Per column: source values whose mask differed from the mask the same
+    /// value got under the same rule elsewhere.
+    pub conflicts: BTreeMap<(usize, usize), usize>,
+}
+
+/// A value without the separators people vary when they write it down
+/// (spaces, `-`, `.`, parentheses): `+90 (532) 555-01 23` and
+/// `+905325550123` compact alike.
+pub fn compact(s: &str) -> String {
+    s.chars().filter(|c| !(c.is_whitespace() || "-.()".contains(*c))).collect()
+}
+
+fn digest_input(value: &Value) -> Option<String> {
+    match value {
+        Value::Text(s) => Some(s.clone()),
+        Value::Int(i) => Some(i.to_string()),
+        _ => None,
+    }
+}
+
 /// Masks `slices` in place with `plan`.
 pub fn mask_slices(
     catalog: &Catalog,
     plan: &MaskPlan,
     masker: &Masker,
     slices: &mut [TableSlice],
-) -> Result<Vec<MaskedColumnReport>> {
+) -> Result<(Vec<MaskedColumnReport>, MaskObservations)> {
     let mut report = Vec::new();
+    let mut seen = MaskObservations::default();
+    let mut outputs: HashMap<(String, [u8; 16]), Value> = HashMap::new();
     for (&(t, c), rule) in &plan.rules {
         let table = &catalog.tables[t];
         let mut values = 0;
@@ -98,8 +132,29 @@ pub fn mask_slices(
                     column: table.columns[c].name.clone(),
                     source,
                 })?;
-                if !matches!(row[c], trueup_core::Value::Null) {
+                if let Some(input) = digest_input(&row[c]) {
                     values += 1;
+                    let d = masker.digest(&input);
+                    if matches!(row[c], Value::Text(_)) && input.chars().count() >= 5 {
+                        seen.originals.insert(d);
+                        if input.contains(|ch: char| ch.is_ascii_digit() || ch == '@') {
+                            let c = compact(&input);
+                            if c.chars().count() >= 5 {
+                                seen.search_lengths.insert(c.chars().count());
+                                seen.searchable.insert(masker.digest(&c));
+                            }
+                        }
+                    }
+                    match outputs.entry((rule.to_string(), d)) {
+                        std::collections::hash_map::Entry::Occupied(prev) => {
+                            if *prev.get() != masked {
+                                *seen.conflicts.entry((t, c)).or_default() += 1;
+                            }
+                        }
+                        std::collections::hash_map::Entry::Vacant(slot) => {
+                            slot.insert(masked.clone());
+                        }
+                    }
                 }
                 row[c] = masked;
             }
@@ -115,5 +170,5 @@ pub fn mask_slices(
             values,
         });
     }
-    Ok(report)
+    Ok((report, seen))
 }

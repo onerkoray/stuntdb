@@ -18,9 +18,9 @@ mod read;
 mod write;
 
 pub use graph::{Edge, Graph};
-pub use mask::{MaskPlan, MaskedColumnReport, mask_slices, plan_masks};
+pub use mask::{MaskObservations, MaskPlan, MaskedColumnReport, compact, mask_slices, plan_masks};
 pub use read::{SubsetStats, TableSlice, subset};
-pub use write::{TargetCheck, check_target, to_plan};
+pub use write::{TargetCheck, check_target, sequence_resets, to_plan};
 
 use trueup_core::TableName;
 

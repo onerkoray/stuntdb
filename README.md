@@ -26,10 +26,13 @@ wrote 33 row(s) to postgres://dev@localhost/app
 | Masking consistent across tables and runs (keyed HMAC) | yes | rarely | often per run |
 | A rule on a key is carried to every column referencing it | yes | no | no |
 | Format-preserving: digits, Luhn, IBAN check digits | yes | no | partly |
+| Certificate gating the write: leaks, unmasked PII, k-anonymity, drift | yes | no | no |
 | Machine-readable report naming the key, never containing it | yes | no | no |
 | Writes through a planner that orders inserts and defers constraints | yes ([trueup](https://github.com/onerkoray/trueup)) | partly | n/a |
 
-Stunt is built on [trueup](https://github.com/onerkoray/trueup), the database diff and sync engine: its connectors read under one snapshot, its planner orders the writes. The proof certificate (no surviving source PII, k-anonymity, format validity) is the next milestone; see the [roadmap](ROADMAP.md).
+Before anything is written, Stunt measures the copy and issues a **certificate**: no dangling keys, no masked source value surviving anywhere (even inside free text), no unmasked column that looks personal, k-anonymity of the quasi-identifiers you name, valid formats, consistent masks, distributions kept. If a check fails, nothing is written and the exit code is 3, so a CI job stops the copy before it spreads.
+
+Stunt is built on [trueup](https://github.com/onerkoray/trueup), the database diff and sync engine: its connectors read under one snapshot, its planner orders the writes.
 
 ## Install
 
@@ -83,12 +86,50 @@ key_env = "STUNT_KEY"
 | `digits` | every digit replaced, format kept: `+90 (532) 555-01 23` → `+94 (170) 822-63 07` |
 | `luhn` | `digits`, then a valid Luhn check digit (card numbers, many national IDs) |
 | `iban` | country kept, the rest replaced, check digits recomputed |
+| `tckn` | a valid Turkish identity number (T.C. Kimlik No), both check digits correct |
 | `hash`, `hash:<n>` | hex digest (text) or a 53-bit number (integers) |
 | `const:<text>`, `null`, `keep` | fixed text, NULL, unchanged |
 
 NULL stays NULL. The same input under the same rule and key always gives the same output, in any table. Masking `customer.id` masks `orders.customer_id` the same way: rules travel along foreign keys, declared and configured, and two different rules on one join are refused.
 
-**Target.** The target schema must exist (`pg_dump --schema-only` is enough). Stunt refuses to write into tables that already hold rows unless you pass `--append`. `--script out.sql` writes the inserts as a reviewable script instead, `--dry-run` reads and masks without touching a target.
+## Certificate
+
+```toml
+[certificate]
+k = 5                                         # smallest group size
+quasi_identifiers = ["customer.postcode", "customer.birth_year", "customer.gender"]
+max_below_k = 0.0                             # share of rows allowed in smaller groups
+distribution = ["customer.country", "orders.status"]
+max_drift = 0.25                              # total variation distance
+unmasked_pii = "fail"                         # or "warn"
+not_pii = ["product.support_email"]           # looks personal, is not
+```
+
+| Check | Fails when |
+| --- | --- |
+| `referential_integrity` | a foreign key, declared or configured, points at a row the copy lacks |
+| `leak_scan` | a masked source value appears anywhere in the copy, as a whole cell or inside text |
+| `unmasked_pii` | an unmasked column looks personal by name or by its values (e-mail, phone, Luhn-valid card, IBAN, TCKN) |
+| `k_anonymity` | more than `max_below_k` of rows share their quasi-identifiers with fewer than `k - 1` others |
+| `format_validity` | a masked card, IBAN, identity number or e-mail fails its own validation |
+| `consistency` | one source value got two different masks under one rule |
+| `distribution` | a listed column's value shares drift more than `max_drift` from the source |
+
+```console
+$ stunt run -c stunt.toml --certificate cert.json
+      pass  referential_integrity: 1210 reference(s) over 9 foreign key(s) checked
+      FAIL  leak_scan: 4120 text cell(s) checked against 1500 masked source value(s)
+            public.audit_log.note: holds masked source values (3)
+      FAIL  unmasked_pii: 41 unmasked column(s) inspected by name and value
+            public.customer.phone: unmasked; looks like phone numbers (500)
+stunt: certificate failed (leak_scan, unmasked_pii); nothing was written.
+```
+
+The leak scan never holds source values: it keeps keyed digests of the masked originals and looks the copy's cells up among them. Values with a digit or an `@` (addresses, numbers) are also looked for inside longer text, ignoring the separators people vary (`+90 (532) 555-00-06` in a note matches `+90 532 555 0006`); plain words are matched only as whole cells, so a common word cannot raise a false alarm. `--ignore-certificate` writes anyway; the certificate is still recorded in the report.
+
+## Target
+
+The target schema must exist (`pg_dump --schema-only` is enough). Stunt refuses to write into tables that already hold rows unless you pass `--append`. `--script out.sql` writes the inserts as a reviewable script instead, `--dry-run` reads, masks and certifies without touching a target. On PostgreSQL, serial and identity sequences are moved past the copied keys in the same transaction, so the application's next insert does not collide with a copied row.
 
 ## Engines
 
@@ -106,7 +147,8 @@ PostgreSQL and SQLite, in any direction, in this release. MySQL, MariaDB and SQL
   "masked": [
     { "table": "public.customer", "column": "email", "rule": "email", "values": 500 },
     { "table": "public.orders", "column": "customer_id", "rule": "hash", "carried_from": "public.customer.id", "values": 1210 }
-  ]
+  ],
+  "certificate": { "format": "stunt.certificate/1", "passed": true, "checks": [ ... ] }
 }
 ```
 

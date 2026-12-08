@@ -21,6 +21,7 @@ chrono.workspace = true
 clap.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+stunt-cert.workspace = true
 stunt-core.workspace = true
 stunt-mask.workspace = true
 stunt-subset.workspace = true
