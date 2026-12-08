@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 (unreleased)
+## 0.2.0
 
 - Certificate (`stunt.certificate/1`), computed before anything is written: referential integrity, leak scan over keyed digests (whole cells, and inside text for values with a digit or `@`, separators ignored), unmasked personal data by column name and values, k-anonymity of quasi-identifiers, format validity of masked values, mask consistency, distribution drift against source value counts.
 - A failing certificate writes nothing and exits with code 3; `--ignore-certificate` overrides, `--certificate FILE` writes it alone, the report embeds it. `[certificate]` sets thresholds; `unmasked_pii = "warn"` and `not_pii` relax detection.

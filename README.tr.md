@@ -11,6 +11,16 @@ $ export STUNT_KEY=...            # maskeleme anahtarı, gizli bilgi deposunda d
 $ stunt run -c stunt.toml --report report.json
 ```
 
+## Kurulum
+
+İşletim sistemine uygun paketi [son sürümden](https://github.com/onerkoray/stuntdb/releases/latest) indir. Arşivi açmadan önce yanındaki `.sha256` dosyasıyla doğrula. Kurulumu `stunt --version` ile kontrol et.
+
+Kaynaktan kurmak için Rust 1.89 veya üzerini kullan.
+
+```console
+cargo install --locked --git https://github.com/onerkoray/stuntdb --tag v0.2.0 stunt-cli
+```
+
 ## Nasıl çalışır
 
 1. **Kök satırlar** `where` ve `limit` ile okunur.

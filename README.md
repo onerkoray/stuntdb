@@ -36,8 +36,12 @@ Stunt is built on [trueup](https://github.com/onerkoray/trueup), the database di
 
 ## Install
 
+Get the archive for your platform from the [latest release](https://github.com/onerkoray/stuntdb/releases/latest). Check the adjacent `.sha256` file before extracting, then run `stunt --version` to verify the install.
+
+To install this version from source, use Rust 1.89 or later.
+
 ```console
-cargo install --git https://github.com/onerkoray/stuntdb stunt-cli
+cargo install --locked --git https://github.com/onerkoray/stuntdb --tag v0.2.0 stunt-cli
 ```
 
 ## Configure
