@@ -1,0 +1,15 @@
+# The first 1,000 orders and what they need: the limit runs in the database.
+# The source comes from STUNT_SOURCE (see bench/run.sh).
+schemas = ["public"]
+
+[[root]]
+table = "orders"
+limit = 1000
+
+[follow]
+children = 1
+
+[mask.columns]
+"customer.email" = "email"
+"customer.full_name" = "full_name"
+"customer.phone" = "digits"

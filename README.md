@@ -144,7 +144,7 @@ PostgreSQL, MySQL, MariaDB, SQL Server and SQLite, in any direction: every one o
 
 ## Large databases
 
-Measured on a synthetic PostgreSQL 16 database of 16 million rows (1M customers, 5M orders, 10M order items, 10k products), in one 2-core cloud container, warm cache, best of three:
+Measured on a synthetic PostgreSQL 16 database of 16 million rows (1M customers, 5M orders, 10M order items, 10k products), in one 2-core cloud container, warm cache, best of three: To measure it yourself: `bench/generate.sql` builds the same database (every value is a function of its row number, about seven minutes and 1.7 GB) and `bench/run.sh` repeats each run below.
 
 | Run | Rows | Time | Peak memory |
 | --- | ---: | ---: | ---: |
