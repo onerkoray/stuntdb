@@ -98,6 +98,8 @@ key_env = "STUNT_KEY"
 
 NULL stays NULL. The same input under the same rule and key always gives the same output, in any table. Masking `customer.id` masks `orders.customer_id` the same way: rules travel along foreign keys, declared and configured, and two different rules on one join are refused.
 
+A worked configuration for a public sample database, with what the certificate caught while writing it, is in [`examples/chinook`](examples/chinook/README.md).
+
 ## Certificate
 
 ```toml
@@ -109,12 +111,13 @@ distribution = ["customer.country", "orders.status"]
 max_drift = 0.25                              # total variation distance
 unmasked_pii = "fail"                         # or "warn"
 not_pii = ["product.support_email"]           # looks personal, is not
+public = ["track.title", "artist.name"]       # public catalogue text, not leak-scanned
 ```
 
 | Check | Fails when |
 | --- | --- |
 | `referential_integrity` | a foreign key, declared or configured, points at a row the copy lacks |
-| `leak_scan` | a masked source value appears anywhere in the copy, as a whole cell or inside text |
+| `leak_scan` | a masked source value appears anywhere in the copy, as a whole cell or inside text; columns listed in `public` are skipped and named in the summary |
 | `unmasked_pii` | an unmasked column looks personal by name or by its values (e-mail, phone, Luhn-valid card, IBAN, TCKN) |
 | `k_anonymity` | more than `max_below_k` of rows share their quasi-identifiers with fewer than `k - 1` others |
 | `format_validity` | a masked card, IBAN, identity number or e-mail fails its own validation |

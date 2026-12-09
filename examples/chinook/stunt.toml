@@ -1,0 +1,55 @@
+# Chinook, a sample music-store database (github.com/lerocha/chinook-database,
+# MIT). The customers in Brazil, Canada and the USA, their invoices and invoice lines; the
+# tracks, albums, artists, genres, media types and support employees those
+# rows point to come along. Everything that names, locates or reaches a
+# person is masked, in every table it appears in.
+source = "sqlite://Chinook_Sqlite.sqlite"
+target = "sqlite://chinook-slice.sqlite"
+
+[[root]]
+table = "Customer"
+where = "Country IN ('Brazil', 'Canada', 'USA')"
+
+[follow]
+children = 2                  # Customer → Invoice → InvoiceLine
+skip = ["PlaylistTrack"]      # playlists are catalogue, not customer data
+
+[mask]
+key_env = "STUNT_KEY"
+
+[mask.columns]
+"Customer.FirstName" = "first_name"
+"Customer.LastName" = "last_name"
+"Customer.Email" = "email"
+"Customer.Phone" = "digits"
+"Customer.Fax" = "digits"
+"Customer.Address" = "hash:12"
+"Customer.PostalCode" = "digits"
+"Customer.City" = "null"
+"Customer.State" = "null"
+"Invoice.BillingAddress" = "hash:12"     # same key, same mask as Customer.Address
+"Invoice.BillingPostalCode" = "digits"
+"Invoice.BillingCity" = "null"
+"Invoice.BillingState" = "null"
+"Employee.FirstName" = "first_name"
+"Employee.LastName" = "last_name"
+"Employee.Email" = "email"
+"Employee.Phone" = "digits"
+"Employee.Fax" = "digits"
+"Employee.Address" = "hash:12"
+"Employee.PostalCode" = "digits"
+"Employee.City" = "null"
+"Employee.State" = "null"
+"Employee.BirthDate" = "null"
+
+[certificate]
+# City and state single most customers out (Chinook has one per city), so
+# the copy keeps them only at country level, and every country has at least
+# five customers (k = 5, the default). Argentina or Chile, with one customer
+# each, would fail this check.
+quasi_identifiers = ["Customer.Country"]
+distribution = ["Invoice.Total", "InvoiceLine.UnitPrice"]
+# Catalogue text is public: an album called "Frank" or a composer called
+# Harris is not a leaked customer name. The leak scan skips these columns
+# and the certificate names them.
+public = ["Album.Title", "Artist.Name", "Track.Name", "Track.Composer"]
