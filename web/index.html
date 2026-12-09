@@ -6,7 +6,7 @@
 <title>Stunt in the browser · a masked, certified slice of a SQLite file</title>
 <meta name="author" content="Koray Öner">
 <meta name="description" content="Subset and mask a SQLite database, prove the copy with a certificate, and download it. Runs entirely in your browser with WebAssembly; nothing is uploaded.">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2314171d'/%3E%3Crect x='6' y='7' width='13' height='15' rx='2.5' fill='%23e7e9ee'/%3E%3Crect x='13' y='11' width='13' height='15' rx='2.5' fill='none' stroke='%237d93f0' stroke-width='2' stroke-dasharray='3 2.4'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
 <script src="theme.js"></script>
