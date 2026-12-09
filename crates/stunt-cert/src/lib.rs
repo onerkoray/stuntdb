@@ -242,11 +242,17 @@ fn leak_scan(i: &Inputs<'_>) -> Check {
             findings: Vec::new(),
         };
     };
+    let public: HashSet<(usize, usize)> = i.thresholds.public.iter().filter_map(|s| resolve(i.catalog, s)).collect();
     let mut findings = Vec::new();
     let mut cells = 0u64;
+    let mut skipped = Vec::new();
     for slice in i.slices {
         let table = &i.catalog.tables[slice.table];
         for (c, col) in table.columns.iter().enumerate() {
+            if public.contains(&(slice.table, c)) {
+                skipped.push(format!("{}.{}", table.name, col.name));
+                continue;
+            }
             let generated_names =
                 matches!(i.masks.rules.get(&(slice.table, c)), Some(Rule::FirstName | Rule::LastName | Rule::FullName));
             let mut hits = 0u64;
@@ -276,7 +282,15 @@ fn leak_scan(i: &Inputs<'_>) -> Check {
     Check {
         name: "leak_scan",
         status: verdict(&findings, Status::Fail),
-        summary: format!("{cells} text cell(s) checked against {} masked source value(s)", i.observed.originals.len()),
+        summary: if skipped.is_empty() {
+            format!("{cells} text cell(s) checked against {} masked source value(s)", i.observed.originals.len())
+        } else {
+            format!(
+                "{cells} text cell(s) checked against {} masked source value(s); public, not scanned: {}",
+                i.observed.originals.len(),
+                skipped.join(", ")
+            )
+        },
         findings,
     }
 }

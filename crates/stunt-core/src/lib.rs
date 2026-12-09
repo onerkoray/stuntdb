@@ -112,6 +112,11 @@ pub struct Certificate {
     /// Columns known not to be personal even if they look it.
     #[serde(default)]
     pub not_pii: Vec<String>,
+    /// Columns of public reference text (titles, catalogue names) that the
+    /// leak scan skips: a song called "Frank" is not a leaked first name.
+    /// The certificate lists them, so the exemption stays visible.
+    #[serde(default)]
+    pub public: Vec<String>,
 }
 
 impl Default for Certificate {
@@ -124,6 +129,7 @@ impl Default for Certificate {
             max_drift: 0.25,
             unmasked_pii: Severity::Fail,
             not_pii: Vec::new(),
+            public: Vec::new(),
         }
     }
 }
@@ -265,7 +271,7 @@ impl Config {
                 "certificate.max_below_k and max_drift are shares between 0 and 1".into(),
             ));
         }
-        for spec in c.quasi_identifiers.iter().chain(&c.distribution).chain(&c.not_pii) {
+        for spec in c.quasi_identifiers.iter().chain(&c.distribution).chain(&c.not_pii).chain(&c.public) {
             if split_column(spec).is_none() {
                 return Err(ConfigError::Invalid(format!("certificate column `{spec}` must be \"table.column\"")));
             }

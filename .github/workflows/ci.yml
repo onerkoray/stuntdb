@@ -45,6 +45,41 @@ jobs:
       - run: rustup toolchain install 1.89 --profile minimal
       - run: cargo +1.89 check --locked --workspace
 
+  chinook:
+    name: Chinook example
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo +stable build --locked --release -p stunt-cli
+      - name: Chinook at a pinned commit
+        run: |
+          curl --fail --location --retry 3 --proto '=https' -o Chinook_Sqlite.sqlite \
+            https://raw.githubusercontent.com/lerocha/chinook-database/7f67772503d71ba90f19283c38e93923addb43fa/ChinookDatabase/DataSources/Chinook_Sqlite.sqlite
+          echo "7651ba378ac2fcd0dfc3c66fb101f7a7eed3ba39a612ec642b96e20702061f15  Chinook_Sqlite.sqlite" | sha256sum --check --strict
+      - name: Slice, mask and certify
+        env:
+          STUNT_KEY: chinook-ci-key-synthetic-only
+        run: |
+          target/release/stunt run -c examples/chinook/stunt.toml --create-schema --certificate certificate.json | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 - <<'PY'
+          import json, sqlite3
+          cert = json.load(open("certificate.json"))
+          assert cert["passed"], cert
+          assert all(c["status"] == "pass" for c in cert["checks"]), cert["checks"]
+          db = sqlite3.connect("chinook-slice.sqlite")
+          assert db.execute("PRAGMA foreign_key_check").fetchall() == []
+          assert db.execute("SELECT count(*) FROM Customer").fetchone()[0] == 26
+          source = sqlite3.connect("Chinook_Sqlite.sqlite")
+          real = {r[0] for r in source.execute("SELECT Email FROM Customer")}
+          assert not real & {r[0] for r in db.execute("SELECT Email FROM Customer")}
+          print("Chinook slice: certificate passed, no dangling keys, no source e-mail")
+          PY
+
   postgres:
     name: PostgreSQL ${{ matrix.pg }} end to end
     strategy:

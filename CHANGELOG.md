@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `[certificate] public = ["table.column", …]`: columns of public reference text that the leak scan skips, so a catalogue title that happens to equal a masked name does not fail the copy. The certificate's leak-scan summary names every skipped column.
+- `examples/chinook/`: a worked configuration for the Chinook sample database (customers in Brazil, Canada and the USA with their invoices; 2,600 of 15,607 rows; all eight checks pass), with the two failed versions explained. A CI job runs it against Chinook at a pinned commit and checksum.
 - **The browser page is a workspace.** After a run it shows the certificate verdict and every check with what it proves, rows kept against the source per table, masked columns, and the first rows of each table with masked values beside their source values (shown only on the device; the copy holds only the masks). The configuration can be edited and run again with the same key. Light and dark themes; Inter and JetBrains Mono are served with the page. The WebAssembly outcome gains `sourceRows` and `preview`.
 - `bench/`: the generator and script behind the README's *Large databases* table. The generator rebuilds the measured database row for row.
 

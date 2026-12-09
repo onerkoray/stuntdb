@@ -309,6 +309,15 @@ fn the_certificate_blocks_unmasked_and_leaked_personal_data() {
     let t = Connection::open(&target).unwrap();
     assert_eq!(count(&t, "SELECT count(*) FROM customer"), 0, "nothing written");
 
+    // 1b. Declaring the notes public silences the leak scan for that column
+    //     only, and the certificate names the exemption.
+    std::fs::write(&cfg, format!("{leaky}\n[certificate]\npublic = [\"audit_log.note\"]\n")).unwrap();
+    let out = run_with(&cfg, &target, &["--certificate", cert.to_str().unwrap()]);
+    assert_eq!(out.status.code(), Some(3), "the unmasked name still fails");
+    let c = certificate(&cert);
+    assert_eq!(check(&c, "leak_scan")["status"], "pass");
+    assert!(check(&c, "leak_scan")["summary"].as_str().unwrap().ends_with("public, not scanned: audit_log.note"));
+
     // 2. Masking the note and accepting the name column as a warning passes;
     //    k-anonymity and drift are measured.
     let fixed = leaky.replace("[mask.columns]\n", "[mask.columns]\n\"audit_log.note\" = \"null\"\n")
