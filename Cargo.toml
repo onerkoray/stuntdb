@@ -3,7 +3,7 @@ members = ["crates/stunt-core", "crates/stunt-mask", "crates/stunt-subset", "cra
 resolver = "3"
 
 [workspace.package]
-version = "0.5.0"
+version = "0.6.0"
 edition = "2024"
 rust-version = "1.89"
 license = "Apache-2.0"
@@ -38,10 +38,10 @@ trueup-plan = { git = "https://github.com/onerkoray/trueup", rev = "54a6e2bbe741
 trueup-sql = { git = "https://github.com/onerkoray/trueup", rev = "54a6e2bbe74191c6db5c0f27783d39709a3aceb2" }
 trueup-connect = { git = "https://github.com/onerkoray/trueup", rev = "54a6e2bbe74191c6db5c0f27783d39709a3aceb2", default-features = false, features = ["sqlite"] }
 
-stunt-core = { path = "crates/stunt-core", version = "0.5.0" }
-stunt-mask = { path = "crates/stunt-mask", version = "0.5.0" }
-stunt-subset = { path = "crates/stunt-subset", version = "0.5.0" }
-stunt-cert = { path = "crates/stunt-cert", version = "0.5.0" }
+stunt-core = { path = "crates/stunt-core", version = "0.6.0" }
+stunt-mask = { path = "crates/stunt-mask", version = "0.6.0" }
+stunt-subset = { path = "crates/stunt-subset", version = "0.6.0" }
+stunt-cert = { path = "crates/stunt-cert", version = "0.6.0" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

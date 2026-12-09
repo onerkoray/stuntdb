@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0
 
 - `[certificate] public = ["table.column", …]`: columns of public reference text that the leak scan skips, so a catalogue title that happens to equal a masked name does not fail the copy. The certificate's leak-scan summary names every skipped column.
 - `examples/chinook/`: a worked configuration for the Chinook sample database (customers in Brazil, Canada and the USA with their invoices; 2,600 of 15,607 rows; all eight checks pass), with the two failed versions explained. A CI job runs it against Chinook at a pinned commit and checksum.

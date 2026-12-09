@@ -1747,7 +1747,7 @@ checksum = "7da8b5736845d9f2fcb837ea5d9e2628564b3b043a70948a3f0b778838c5fb4f"
 
 [[package]]
 name = "stunt-cert"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1759,7 +1759,7 @@ dependencies = [
 
 [[package]]
 name = "stunt-cli"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -1784,7 +1784,7 @@ dependencies = [
 
 [[package]]
 name = "stunt-core"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "serde",
  "stunt-mask",
@@ -1795,7 +1795,7 @@ dependencies = [
 
 [[package]]
 name = "stunt-mask"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "hex",
  "hmac",
@@ -1806,7 +1806,7 @@ dependencies = [
 
 [[package]]
 name = "stunt-subset"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "futures-util",
  "rusqlite",
@@ -1825,7 +1825,7 @@ dependencies = [
 
 [[package]]
 name = "stunt-wasm"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "chrono",
  "js-sys",
