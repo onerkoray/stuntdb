@@ -39,6 +39,31 @@ pub struct Outcome {
     pub written: bool,
     /// Why no file was produced.
     pub note: Option<String>,
+    /// Rows per table in the source, for the share the slice keeps.
+    pub source_rows: BTreeMap<String, u64>,
+    /// The first rows of every table in the copy, with the source values of
+    /// masked columns beside them.
+    pub preview: Vec<Preview>,
+}
+
+/// A few rows of one table, as text (`None` is SQL NULL).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Preview {
+    pub table: String,
+    pub columns: Vec<String>,
+    /// Indexes of the masked columns.
+    pub masked: Vec<usize>,
+    pub rows: Vec<Vec<Option<String>>>,
+    /// The same rows before masking, only for tables with masked columns.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub source: Vec<Vec<Option<String>>>,
+}
+
+const PREVIEW_ROWS: usize = 12;
+
+fn texts(row: &[trueup_core::Value]) -> Vec<Option<String>> {
+    row.iter().map(|v| if matches!(v, trueup_core::Value::Null) { None } else { Some(v.to_string()) }).collect()
 }
 
 /// Subsets, masks and certifies `source` (SQLite file bytes) as `config`
@@ -70,7 +95,16 @@ pub async fn copy(
         let counts = source.value_counts(&catalog.tables[t], &column, 100).await.map_err(|e| e.to_string())?;
         source_counts.insert((t, c), counts);
     }
+    let mut source_rows = BTreeMap::new();
+    for slice in &slices {
+        let table = &catalog.tables[slice.table];
+        if let Ok(n) = source.count(table, &[], &trueup_connect::KeyRange::all()).await {
+            source_rows.insert(table.name.to_string(), n);
+        }
+    }
     source.end_snapshot().await.map_err(|e| e.to_string())?;
+    let before: Vec<Vec<Vec<trueup_core::Value>>> =
+        slices.iter().map(|s| s.rows.iter().take(PREVIEW_ROWS).cloned().collect()).collect();
 
     let (masked_report, observed) = match &masker {
         Some(m) => mask_slices(&catalog, &mask_plan, m, &mut slices).map_err(|e| e.to_string())?,
@@ -86,7 +120,25 @@ pub async fn copy(
         thresholds: &config.certificate,
         source_counts: &source_counts,
     });
+    let preview = slices
+        .iter()
+        .zip(&before)
+        .map(|(slice, before)| {
+            let table = &catalog.tables[slice.table];
+            let masked: Vec<usize> =
+                mask_plan.rules.keys().filter(|(t, _)| *t == slice.table).map(|(_, c)| *c).collect();
+            Preview {
+                table: table.name.to_string(),
+                columns: table.columns.iter().map(|c| c.name.clone()).collect(),
+                rows: slice.rows.iter().take(PREVIEW_ROWS).map(|r| texts(r)).collect(),
+                source: if masked.is_empty() { Vec::new() } else { before.iter().map(|r| texts(r)).collect() },
+                masked,
+            }
+        })
+        .collect();
     let mut outcome = Outcome {
+        source_rows,
+        preview,
         tables: slices.iter().map(|s| (catalog.tables[s.table].name.to_string(), s.rows.len())).collect(),
         masked: masked_report,
         key_id: masker.as_ref().map(Masker::key_id),

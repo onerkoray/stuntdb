@@ -192,7 +192,7 @@ wrote 6 row(s) to postgres://dev@localhost/shop
 
 ## In the browser
 
-[stunt.korayoner.dev](https://stunt.korayoner.dev) runs the same code compiled to WebAssembly with SQLite: drop a SQLite file, write a `stunt.toml`, keep a key, and download the masked, certified copy. Nothing is uploaded; the page's content security policy forbids it. The synthetic example shows a full run.
+[stunt.korayoner.dev](https://stunt.korayoner.dev) runs the same code compiled to WebAssembly with SQLite: drop a SQLite file, write a `stunt.toml`, keep a key, and download the masked, certified copy. The page shows each certificate check, how many rows of each table the slice kept, and the first rows with masked values beside their source values, so the masks can be checked before the copy is used. Nothing is uploaded; the page's content security policy forbids it. The synthetic example shows a full run.
 
 ## GitHub Action
 
