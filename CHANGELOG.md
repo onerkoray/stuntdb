@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **The browser page is a workspace.** After a run it shows the certificate verdict and every check with what it proves, rows kept against the source per table, masked columns, and the first rows of each table with masked values beside their source values (shown only on the device; the copy holds only the masks). The configuration can be edited and run again with the same key. Light and dark themes; Inter and JetBrains Mono are served with the page. The WebAssembly outcome gains `sourceRows` and `preview`.
 - `bench/`: the generator and script behind the README's *Large databases* table. The generator rebuilds the measured database row for row.
 
 ## 0.5.0

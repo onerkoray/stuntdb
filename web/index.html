@@ -1,73 +1,96 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Stunt in the browser: a masked, certified slice of a SQLite file</title>
-  <meta name="description" content="Subset and mask a SQLite database, prove the copy with a certificate, and download it. Runs entirely in your browser with WebAssembly; nothing is uploaded.">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
-  <link rel="stylesheet" href="style.css">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stunt in the browser · a masked, certified slice of a SQLite file</title>
+<meta name="description" content="Subset and mask a SQLite database, prove the copy with a certificate, and download it. Runs entirely in your browser with WebAssembly; nothing is uploaded.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2314171d'/%3E%3Crect x='6' y='7' width='13' height='15' rx='2.5' fill='%23e7e9ee'/%3E%3Crect x='13' y='11' width='13' height='15' rx='2.5' fill='none' stroke='%238b7cf6' stroke-width='2' stroke-dasharray='3 2.4'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<script src="theme.js"></script>
+<script type="module" src="app.js"></script>
 </head>
 <body>
-<header>
-  <h1>Stunt <span>in the browser</span></h1>
-  <p>Drop a <strong>SQLite</strong> database. Stunt picks a referentially complete slice, masks the personal columns you name with a key only you hold, checks the result with a certificate, and gives you the masked copy as a new file. Everything runs here, in WebAssembly: <strong>the file and the key never leave this machine</strong>.</p>
-</header>
+<div class="app">
+  <header class="top">
+    <a class="brand" href="./">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" class="logo-bg"/><rect x="6" y="7" width="13" height="15" rx="2.5" class="logo-a"/><rect x="13" y="11" width="13" height="15" rx="2.5" class="logo-b"/></svg>
+      <span>Stunt</span><small>production-shaped data, without production data</small>
+    </a>
+    <div class="chip" id="src-chip" hidden><b>Source</b><span id="src-name"></span></div>
+    <div class="keybox" title="The masking key never leaves this page">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="5.5" cy="8" r="3" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8.5 8h6M12.5 8v2.5M14.5 8v2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      <input type="password" id="key" autocomplete="off" spellcheck="false" placeholder="masking key, 16+ characters" aria-label="Masking key">
+      <button class="mini" id="show-key" type="button" aria-label="Show key">show</button>
+      <button class="mini" id="new-key" type="button">new</button>
+    </div>
+    <button class="btn primary" id="run" disabled>Make the copy</button>
+    <div class="right">
+      <button class="iconbtn" id="theme" aria-label="Theme"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor"/></svg></button>
+      <a class="iconbtn" href="https://github.com/onerkoray/stuntdb" aria-label="GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38v-1.33c-2.23.48-2.7-1.07-2.7-1.07-.36-.92-.89-1.17-.89-1.17-.73-.5.06-.49.06-.49.8.06 1.23.82 1.23.82.72 1.23 1.88.87 2.34.67.07-.52.28-.87.5-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.2c0 .21.15.46.55.38A8 8 0 0 0 16 8c0-4.42-3.58-8-8-8"/></svg></a>
+    </div>
+  </header>
 
-<main>
-  <section class="inputs">
-    <label class="drop" id="drop-source" tabindex="0">
-      <span class="role">Source database</span>
-      <span class="hint">a .sqlite or .db file; it is only read</span>
-      <span class="file" id="name-source">Drop a file, or click</span>
-      <input type="file" id="file-source" accept=".sqlite,.sqlite3,.db">
-    </label>
-    <div>
-      <h2 class="role">Masking key</h2>
-      <div class="keyrow">
-        <input type="password" id="key" autocomplete="off" spellcheck="false" placeholder="at least 16 characters">
-        <button id="new-key" class="secondary" type="button">New</button>
+  <main id="main">
+    <section class="start" id="start">
+      <h1>A masked, certified slice of your database.</h1>
+      <p>Drop a <b>SQLite</b> file. Stunt picks a referentially complete slice, masks the personal columns you name with a key only you hold, checks the result with a certificate, and gives you the copy as a new file. It all runs here in WebAssembly: <b>the file and the key never leave this machine</b>.</p>
+      <div class="startgrid">
+        <label class="drop" id="drop">
+          <span class="role">Source database</span>
+          <span class="hint">a .sqlite or .db file; it is only read</span>
+          <span class="file" id="drop-name">Drop a file, or choose one</span>
+          <input type="file" id="file" accept=".sqlite,.sqlite3,.db">
+        </label>
+        <div class="editor">
+          <div class="editor-head"><b>stunt.toml</b><span class="hint">roots, how far to follow, which columns to mask</span></div>
+          <textarea id="config" spellcheck="false" aria-label="stunt.toml"></textarea>
+        </div>
       </div>
-      <p class="small">The same key masks the same value the same way every time. Keep it if you will refresh this copy; lose it and the copy can never be linked back.</p>
-    </div>
-  </section>
+      <div class="start-actions">
+        <button class="btn primary big" id="run2" disabled>Make the copy</button>
+        <button class="btn big" id="example">Try the synthetic example</button>
+        <span id="status" role="status"></span>
+      </div>
+      <ul class="facts">
+        <li><b>A slice that holds together.</b><code>[[root]]</code> picks starting rows; every row they point to comes along, so no foreign key dangles. <code>[follow] children</code> adds rows that point back.</li>
+        <li><b>Masks that stay consistent.</b>A keyed HMAC maps the same value to the same mask in every table: <code>email</code>, <code>full_name</code>, <code>digits</code>, <code>luhn</code>, <code>iban</code>, <code>hash</code>, <code>null</code>.</li>
+        <li><b>A certificate, or no file.</b>Dangling keys, surviving source values, unmasked columns that look personal, k-anonymity, formats and drift are checked before the copy is written.</li>
+      </ul>
+    </section>
 
-  <section class="config">
-    <div>
-      <h2>stunt.toml</h2>
-      <textarea id="config" spellcheck="false"></textarea>
-    </div>
-    <div>
-      <h2>How it works</h2>
-      <p class="small"><code>[[root]]</code> picks the starting rows with a <code>where</code> clause. Every row they point to is added, so no foreign key breaks; <code>[follow] children</code> adds the rows that point to them. <code>[mask.columns]</code> names a rule per column: <code>email</code>, <code>full_name</code>, <code>digits</code>, <code>luhn</code>, <code>iban</code>, <code>hash</code>, <code>null</code>.</p>
-      <p class="small">The certificate checks the copy before it is made: no dangling keys, no source value surviving anywhere, no unmasked column that looks personal. If a check fails, no file is produced.</p>
-      <p class="small">A masked copy is pseudonymised, not anonymous: whoever holds the key can link a known value to its mask. Treat it as personal data.</p>
-    </div>
-  </section>
+    <section class="work" id="work" hidden>
+      <div class="kpis" id="kpis"></div>
+      <div class="panes">
+        <nav class="tables" id="tables-nav" aria-label="Tables"></nav>
+        <div class="center">
+          <div class="tabs" role="tablist" id="tabs">
+            <button role="tab" data-tab="cert" aria-selected="true">Certificate</button>
+            <button role="tab" data-tab="preview" aria-selected="false">Preview</button>
+            <button role="tab" data-tab="masks" aria-selected="false">Masks</button>
+            <button role="tab" data-tab="config" aria-selected="false">Configuration</button>
+          </div>
+          <div class="tab" id="tab-cert"></div>
+          <div class="tab" id="tab-preview" hidden></div>
+          <div class="tab" id="tab-masks" hidden></div>
+          <div class="tab" id="tab-config" hidden>
+            <p class="lead">Change the slice or the masks and run again. The key stays as it is, so unchanged values mask the same way.</p>
+            <textarea id="config2" spellcheck="false" aria-label="stunt.toml"></textarea>
+            <div class="row-actions"><button class="btn primary" id="rerun">Run again</button><span id="status2" role="status"></span></div>
+          </div>
+        </div>
+        <aside class="side" id="side"></aside>
+      </div>
+    </section>
+  </main>
 
-  <div class="actions">
-    <button id="run" disabled>Make the copy</button>
-    <button id="example" class="secondary">Try the synthetic example</button>
-    <span id="status" role="status"></span>
-  </div>
-
-  <section id="result" hidden>
-    <div id="summary"></div>
-    <h2>Certificate</h2>
-    <table><thead><tr><th>Check</th><th>Status</th><th>Summary</th></tr></thead><tbody id="checks"></tbody></table>
-    <div class="note" id="classification"></div>
-    <h2>Rows</h2>
-    <table><thead><tr><th>Table</th><th>Rows</th></tr></thead><tbody id="tables"></tbody></table>
-    <div class="downloads">
-      <button id="dl-db">masked copy (.db)</button>
-      <button id="dl-cert" class="secondary">certificate.json</button>
-    </div>
-  </section>
-</main>
-
-<footer>
-  <p>The same code as the <a href="https://github.com/onerkoray/stuntdb">Stunt CLI</a>, compiled to WebAssembly with SQLite, built on <a href="https://github.com/onerkoray/trueup">trueup</a>. For PostgreSQL, MySQL, MariaDB and SQL Server, use the CLI. This page is not legal advice; see the <a href="https://github.com/onerkoray/stuntdb/blob/main/docs/privacy.md">privacy guide</a>. <span id="version"></span></p>
-</footer>
-<script type="module" src="app.js"></script>
+  <footer class="foot">
+    <span id="version"></span>
+    <span>The same code as the <a href="https://github.com/onerkoray/stuntdb">Stunt CLI</a>, built on <a href="https://github.com/onerkoray/trueup">trueup</a>. For PostgreSQL, MySQL, MariaDB and SQL Server, use the CLI.</span>
+    <span>Not legal advice: see the <a href="https://github.com/onerkoray/stuntdb/blob/main/docs/privacy.md">privacy guide</a>.</span>
+  </footer>
+</div>
+<div class="toast" id="toast" role="status" hidden></div>
 </body>
 </html>
