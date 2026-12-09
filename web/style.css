@@ -12,21 +12,24 @@
 
 :root, :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #090a0f; --panel: #12151c; --raise: #181c25; --hover: rgba(255,255,255,.035); --sel: rgba(139,124,246,.15);
-  --line: rgba(255,255,255,.08); --line2: rgba(255,255,255,.15);
-  --text: #e7e9ee; --muted: #8b92a0; --faint: #5b6270;
-  --ok: #10b981; --ok-bg: rgba(16,185,129,.13); --warn: #d69a2d; --warn-bg: rgba(214,154,45,.15); --bad: #ef4444; --bad-bg: rgba(239,68,68,.14);
-  --mask: #8b7cf6; --mask-bg: rgba(139,124,246,.14); --skip: #6a707a; --skip-bg: rgba(140,147,158,.1);
-  --primary: #e7e9ee; --on-primary: #090a0f;
+  /* The palette shared by trueup, Stunt, asof and Translationum. Here
+     indigo marks what was masked; green, amber and red are the
+     certificate's pass, warning and fail, always with a glyph and a word. */
+  --bg: #0b0d10; --panel: #14171d; --raise: #1b1f27; --hover: rgba(255,255,255,.04); --sel: rgba(125,147,240,.14);
+  --line: rgba(255,255,255,.08); --line2: rgba(255,255,255,.14);
+  --text: #e6e8eb; --muted: #8b919a; --faint: #5d636c;
+  --ok: #3fa27a; --ok-bg: rgba(63,162,122,.14); --warn: #c88626; --warn-bg: rgba(200,134,38,.16); --bad: #d9534f; --bad-bg: rgba(217,83,79,.14);
+  --mask: #7d93f0; --mask-bg: rgba(125,147,240,.14); --skip: #8e95a0; --skip-bg: rgba(142,149,160,.12);
+  --primary: #e6e8eb; --on-primary: #0b0d10;
 }
 :root[data-theme="light"] {
   color-scheme: light;
-  --bg: #f8fafc; --panel: #ffffff; --raise: #ffffff; --hover: rgba(15,23,42,.035); --sel: rgba(94,70,214,.08);
-  --line: rgba(15,23,42,.09); --line2: rgba(15,23,42,.16);
-  --text: #0f172a; --muted: #586174; --faint: #8f97a6;
-  --ok: #0f9f6e; --ok-bg: rgba(15,159,110,.1); --warn: #a86a00; --warn-bg: rgba(168,106,0,.1); --bad: #dc2626; --bad-bg: rgba(220,38,38,.09);
-  --mask: #5e46d6; --mask-bg: rgba(94,70,214,.09); --skip: #8a909a; --skip-bg: rgba(0,0,0,.045);
-  --primary: #1d1a3a; --on-primary: #ffffff;
+  --bg: #ffffff; --panel: #f7f8fa; --raise: #ffffff; --hover: rgba(0,0,0,.035); --sel: rgba(43,71,181,.09);
+  --line: rgba(0,0,0,.08); --line2: rgba(0,0,0,.14);
+  --text: #111318; --muted: #5e6470; --faint: #959aa3;
+  --ok: #1f8a5c; --ok-bg: rgba(31,138,92,.1); --warn: #b26a00; --warn-bg: rgba(178,106,0,.11); --bad: #c4352c; --bad-bg: rgba(196,53,44,.09);
+  --mask: #2b47b5; --mask-bg: rgba(43,71,181,.09); --skip: #6b717c; --skip-bg: rgba(0,0,0,.045);
+  --primary: #111318; --on-primary: #ffffff;
 }
 :root { --sans: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
   font: 14px/1.45 var(--sans); font-feature-settings: "cv11", "ss01"; color: var(--text); background: var(--bg); }
@@ -119,7 +122,7 @@ textarea { width: 100%; min-height: 230px; flex: 1; resize: vertical; border: 0;
 .tables .bar i { display: block; height: 4px; background: var(--text); opacity: .55; border-radius: 2px; }
 .tables .mk { color: var(--mask); font: 600 10.5px var(--mono); margin-left: 6px; }
 
-.center { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0; }
+.center { display: grid; grid-template-rows: auto minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); min-width: 0; min-height: 0; }
 .tabs { display: flex; gap: 2px; padding: 8px 14px 0; border-bottom: 1px solid var(--line); overflow-x: auto; }
 .tabs button { all: unset; cursor: pointer; padding: 8px 10px 10px; font-size: 13px; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
 .tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--text); }
@@ -171,6 +174,7 @@ textarea { width: 100%; min-height: 230px; flex: 1; resize: vertical; border: 0;
 .keyid { font: 12px var(--mono); color: var(--mask); }
 .foot { display: flex; gap: 14px; align-items: center; padding: 7px 14px; border-top: 1px solid var(--line); font-size: 11.5px; color: var(--faint); flex-wrap: wrap; }
 .foot a { color: var(--muted); }
+.foot .by { color: var(--muted); }
 .toast { position: fixed; left: 50%; bottom: 44px; transform: translateX(-50%); background: var(--raise); border: 1px solid var(--line2); padding: 9px 14px; border-radius: 10px; font-size: 13px; z-index: 50; box-shadow: 0 18px 50px -12px rgba(0,0,0,.5); max-width: min(560px, 92vw); }
 .toast.error { border-color: var(--bad); }
 
@@ -191,7 +195,7 @@ textarea { width: 100%; min-height: 230px; flex: 1; resize: vertical; border: 0;
   .chip { display: none; }
   .startgrid, .facts { grid-template-columns: 1fr; }
   .work { height: auto; }
-  .panes { grid-template-columns: 1fr; }
+  .panes { grid-template-columns: minmax(0, 1fr); }
   .tables { display: flex; gap: 4px; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); }
   .tables h4 { display: none; } .tables button { width: auto; min-width: 130px; flex: none; }
   .tab { overflow: visible; }
