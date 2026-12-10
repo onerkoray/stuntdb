@@ -1,5 +1,8 @@
 # Stunt
 
+<!-- project-logo -->
+<img src="brand/logo.svg" alt="Stunt logo" width="72">
+
 **Production-shaped data, without production data.**
 
 Stunt copies a small, referentially complete slice of a production database into a test or development database, and masks the personal data on the way. Every foreign key in the copy points somewhere. Every masked value is the same in every table, every run and every database, so joins and test fixtures keep working. Stunt runs where you run it and sends data nowhere but the target you name.

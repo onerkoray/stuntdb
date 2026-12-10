@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- The page follows the korayoner.dev site kit (scripts/kit/): one head with canonical address, theme colours, a favicon set (SVG, ICO, 96 px PNG, touch icon) and a social card (og.png); the family logo tile; a footer with the licence, the source and the other projects. CI checks that the page still matches the kit.
+
 ## 0.6.0
 
 - `[certificate] public = ["table.column", …]`: columns of public reference text that the leak scan skips, so a catalogue title that happens to equal a masked name does not fail the copy. The certificate's leak-scan summary names every skipped column.
