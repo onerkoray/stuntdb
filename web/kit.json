@@ -6,5 +6,6 @@
   "note": "<span id=\"version\"></span> · The same code as the <a href=\"https://github.com/onerkoray/stuntdb\">Stunt CLI</a>, built on <a href=\"https://github.com/onerkoray/trueup\">trueup</a>; for PostgreSQL, MySQL, MariaDB and SQL Server, use the CLI. Not legal advice: see the <a href=\"https://github.com/onerkoray/stuntdb/blob/main/docs/privacy.md\">privacy guide</a>.",
   "repo": "onerkoray/stuntdb",
   "licence": "Apache-2.0",
+  "logo": "../brand/logo.svg",
   "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
 }
