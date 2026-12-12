@@ -1892,7 +1892,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.4",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",
@@ -2164,8 +2164,9 @@ dependencies = [
 
 [[package]]
 name = "trueup-connect"
-version = "0.6.0"
-source = "git+https://github.com/onerkoray/trueup?rev=54a6e2bbe74191c6db5c0f27783d39709a3aceb2#54a6e2bbe74191c6db5c0f27783d39709a3aceb2"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fe77f466d121b9c0d84b20990b9afacc92d6f169697f0f5ee72d8b8625d33539"
 dependencies = [
  "chrono",
  "futures-util",
@@ -2189,8 +2190,9 @@ dependencies = [
 
 [[package]]
 name = "trueup-core"
-version = "0.6.0"
-source = "git+https://github.com/onerkoray/trueup?rev=54a6e2bbe74191c6db5c0f27783d39709a3aceb2#54a6e2bbe74191c6db5c0f27783d39709a3aceb2"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3ffa392cf2e0e359c7e875f6c7d319871f50191d3d75581109f3eda0afa8ddf1"
 dependencies = [
  "blake3",
  "chrono",
@@ -2205,8 +2207,9 @@ dependencies = [
 
 [[package]]
 name = "trueup-plan"
-version = "0.6.0"
-source = "git+https://github.com/onerkoray/trueup?rev=54a6e2bbe74191c6db5c0f27783d39709a3aceb2#54a6e2bbe74191c6db5c0f27783d39709a3aceb2"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cf57c11c691fde6d529279008949d3bac3b5af6a79f429086dd909751a145aa3"
 dependencies = [
  "blake3",
  "serde",
@@ -2217,8 +2220,9 @@ dependencies = [
 
 [[package]]
 name = "trueup-sql"
-version = "0.6.0"
-source = "git+https://github.com/onerkoray/trueup?rev=54a6e2bbe74191c6db5c0f27783d39709a3aceb2#54a6e2bbe74191c6db5c0f27783d39709a3aceb2"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "392ba0056500d0b7ff9c52b7c628268fdbc89deb3c42df70b4013b55a72908fe"
 dependencies = [
  "hex",
  "serde",

@@ -10,6 +10,9 @@ homepage.workspace = true
 keywords.workspace = true
 categories.workspace = true
 
+# This test reads repository documentation outside the distributed crate.
+exclude = ["tests/workspace_docs.rs"]
+
 [dependencies]
 serde.workspace = true
 stunt-mask.workspace = true
