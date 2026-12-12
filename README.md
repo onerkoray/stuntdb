@@ -3,6 +3,8 @@
 <!-- project-logo -->
 <img src="brand/logo.svg" alt="Stunt logo" width="72">
 
+[![stunt-cli on crates.io](https://img.shields.io/crates/v/stunt-cli)](https://crates.io/crates/stunt-cli)
+
 **Production-shaped data, without production data.**
 
 Stunt copies a small, referentially complete slice of a production database into a test or development database, and masks the personal data on the way. Every foreign key in the copy points somewhere. Every masked value is the same in every table, every run and every database, so joins and test fixtures keep working. Stunt runs where you run it and sends data nowhere but the target you name.
@@ -43,10 +45,11 @@ Stunt is built on [trueup](https://github.com/onerkoray/trueup), the database di
 
 Get the archive for your platform from the [latest release](https://github.com/onerkoray/stuntdb/releases/latest). Check the adjacent `.sha256` file before extracting, then run `stunt --version` to verify the install.
 
-To install this version from source, use Rust 1.89 or later.
+Install the `stunt` command from crates.io with Rust 1.89 or later.
 
 ```console
-cargo install --locked --git https://github.com/onerkoray/stuntdb --tag v0.5.0 stunt-cli
+cargo install --locked stunt-cli --version 0.6.0
+stunt --version
 ```
 
 ## Configure

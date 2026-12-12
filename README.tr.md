@@ -1,5 +1,7 @@
 # Stunt
 
+[![stunt-cli on crates.io](https://img.shields.io/crates/v/stunt-cli)](https://crates.io/crates/stunt-cli)
+
 **Üretim verisinin şekli, üretim verisi olmadan.**
 
 Stunt, üretim veritabanından küçük ve ilişkisel olarak eksiksiz bir dilimi test ya da geliştirme veritabanına kopyalar; kişisel verileri yolda maskeler. Kopyadaki her yabancı anahtar bir satırı gösterir. Maskelenen her değer her tabloda, her çalıştırmada ve her veritabanında aynıdır; birleştirmeler (join) ve test verileri bozulmaz. Stunt yalnızca sizin verdiğiniz hedefe yazar; başka hiçbir yere veri göndermez.
@@ -15,10 +17,11 @@ $ stunt run -c stunt.toml --report report.json
 
 İşletim sistemine uygun paketi [son sürümden](https://github.com/onerkoray/stuntdb/releases/latest) indir. Arşivi açmadan önce yanındaki `.sha256` dosyasıyla doğrula. Kurulumu `stunt --version` ile kontrol et.
 
-Kaynaktan kurmak için Rust 1.89 veya üzerini kullan.
+`stunt` komutunu crates.io üzerinden Rust 1.89 veya üzeriyle kurabilirsin.
 
 ```console
-cargo install --locked --git https://github.com/onerkoray/stuntdb --tag v0.5.0 stunt-cli
+cargo install --locked stunt-cli --version 0.6.0
+stunt --version
 ```
 
 ## Nasıl çalışır
