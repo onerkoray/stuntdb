@@ -2,7 +2,7 @@
 
 ## Reporting a vulnerability
 
-Report vulnerabilities privately through GitHub's [private vulnerability reporting](https://github.com/onerkoray/stuntdb/security/advisories/new). Do not open a public issue, and **never include real personal data** in a report: reproduce with synthetic data.
+Report vulnerabilities privately to [iletisim@korayoner.dev](mailto:iletisim@korayoner.dev). Do not open a public issue, and **never include real personal data** in a report: reproduce with synthetic data.
 
 You will get an acknowledgement within 7 days. Fixes are released as patch versions and announced in the advisory and the changelog.
 
