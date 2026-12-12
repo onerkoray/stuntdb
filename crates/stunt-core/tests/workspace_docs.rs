@@ -2,7 +2,7 @@ use stunt_core::Config;
 
 /// Every TOML block in the docs and README must parse.
 #[test]
-fn documented_configurations_parse() {
+fn documented_configurations_parse() -> std::io::Result<()> {
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
     for doc in [
         "README.md",
@@ -12,7 +12,7 @@ fn documented_configurations_parse() {
         "bench/orders-limit.toml",
     ] {
         // Windows checkouts may turn line endings into CRLF.
-        let text = std::fs::read_to_string(format!("{root}/{doc}")).unwrap().replace("\r\n", "\n");
+        let text = std::fs::read_to_string(format!("{root}/{doc}"))?.replace("\r\n", "\n");
         let blocks: Vec<String> = if doc.ends_with(".toml") {
             vec![text]
         } else {
@@ -28,4 +28,5 @@ fn documented_configurations_parse() {
             }
         }
     }
+    Ok(())
 }
