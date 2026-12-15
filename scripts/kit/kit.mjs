@@ -102,6 +102,14 @@ export const FAMILY = [
     tags: "Books · BnF · DNB", sample: "Catalogue comparison", columns: ["Work","BnF","DNB"],
     rows: [["A","Found","Found"],["B","Found","—"],["C","—","Found"]], related: "wordtrail",
     mark: `<clipPath id="kd-tr"><rect x="7" y="7" width="18" height="18" rx="4"/></clipPath><g clip-path="url(#kd-tr)"><path d="M7 7h18L7 25z" fill="#7d93f0"/><path d="M25 7v18H7z" fill="#c88626"/></g><rect x="13" y="13" width="6" height="6" rx="1.5" fill="#14171d"/>` },
+  { id: "trilemma", name: "Trilemma", url: "https://trilemma.korayoner.dev/", line: "what decides a simulated fraction?",
+    repo: "onerkoray/trilemma", licence: "MIT", group: "Research",
+    detail: "Work through Bostrom's simulation argument with your own estimates. Compare SSA and SIA, the 2011 patch and Kipping's model, with every source cited.",
+    action: "Open site",
+    insight: "When fP·fI·NI = 1, the simulated share is one half.", highlight: [1],
+    tags: "Simulation argument · Anthropics · Bayesian model", sample: "Simulated share", columns: ["fP·fI","NI","fsim"],
+    rows: [["10^-4","10^12","1 − 10^-8"],["10^-12","10^12","50%"],["10^-16","10^12","10^-4"]], related: "gird",
+    mark: `<path d="M16 5.5 26 24H6Z" fill="none" stroke="#7d93f0" stroke-width="2.25" stroke-linejoin="round"/><circle cx="16" cy="17.5" r="3" fill="#c88626"/>` },
   { id: "trueup", name: "trueup", url: "https://trueup.korayoner.dev/", line: "compare two databases, keep the fixes you choose",
     repo: "onerkoray/trueup", licence: "Apache-2.0", group: "Databases",
     detail: "Compare SQLite or CSV files in your browser. Review changed rows, choose which fixes to keep and download the SQL plan.",
@@ -210,6 +218,13 @@ function replace(html, name, body, file) {
   return html.replace(re, (_, a, b) => `${a}\n${body}\n${b}`);
 }
 
+// robots.txt and sitemap.xml: each page is one address, so search engines
+// find it from its own host and not only through links from other sites.
+export const crawl = (c) => ({
+  "robots.txt": `User-agent: *\nAllow: /\n\nSitemap: ${c.url}sitemap.xml\n`,
+  "sitemap.xml": `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${esc(c.url)}</loc></url>\n</urlset>\n`,
+});
+
 export function render(dir) {
   const c = config(dir);
   const r = regions(c);
@@ -218,7 +233,7 @@ export function render(dir) {
   html = html.replace(/<html lang="[^"]*"/, `<html lang="${c.lang}"`);
   for (const k of ["head", "brand", "foot"]) html = replace(html, k, r[k], file);
   const css = readFileSync(join(HERE, "kit.css"), "utf8");
-  const out = { "index.html": html, "kit.css": css, "favicon.svg": faviconSvg(c) };
+  const out = { "index.html": html, "kit.css": css, "favicon.svg": faviconSvg(c), ...crawl(c) };
   // The same logo for the repository's README (kit.json "logo", relative to DIR).
   if (c.logo) out[c.logo] = faviconSvg(c).replace("<svg ", `<svg role="img" aria-label="${esc(c.name)}" `);
   return out;
