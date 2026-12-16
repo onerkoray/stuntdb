@@ -83,3 +83,60 @@
   .kd-family nav { position: static; width: auto; max-height: none; grid-template-columns: 1fr; margin-top: 8px; box-shadow: none; }
 }
 @media print { .kd-family { display: none; } }
+
+/* kd:type */
+@media screen {
+  :root {
+    --kd-title: 40px;
+    --kd-page: 32px;
+    --kd-section: 22px;
+    --kd-card: 16px;
+    --kd-lead: 16px;
+    --kd-body: 15px;
+    --kd-nav: 14px;
+    --kd-action: 14px;
+    --kd-data: 13px;
+    --kd-note: 12px;
+  }
+  @media (max-width: 720px) {
+    :root {
+      --kd-title: 28px;
+      --kd-page: 24px;
+      --kd-section: 19px;
+      --kd-lead: 15px;
+      --kd-nav: 13px;
+    }
+  }
+  :root body { font-family: Inter, system-ui, sans-serif; }
+  :root body h1 { font-size: var(--kd-page); font-weight: 650; line-height: 1.15; overflow-wrap: anywhere; }
+  :root body :is(.hero-copy, .question, .start, .copy, .dash-head, .intro) h1 {
+    font-size: var(--kd-title);
+  }
+  :root body :is(.site-nav > ul > li, .yan nav li, header nav, .nav) > a:not(.kd-brand),
+  :root body :is(.tabs, .seg) > button, :root body [role="tab"] {
+    font-size: var(--kd-nav); font-weight: 500;
+  }
+  :root body :is(.lead, .question, .start, .copy, .dash-head, .intro) > p:not(.eyebrow),
+  :root body h1 + p:not(.eyebrow), :root body p.lede {
+    font-size: var(--kd-lead); font-weight: 400; line-height: 1.5;
+  }
+  :root body :is(.btn, button.primary, .chips .chip) { font-size: var(--kd-action); font-weight: 500; }
+  :root body :is(article, .study, .lead, .section-head) h2 { font-size: var(--kd-section); font-weight: 600; }
+  :root body :is(.card, .box, .ih, .pane-head, .ph, .side) h2 { font-size: var(--kd-card); font-weight: 600; }
+  :root body table { font-size: var(--kd-data); font-variant-numeric: tabular-nums; }
+  :root body :is(.kd-foot, .kd-brand small, p.help, p.note) { font-size: var(--kd-note); }
+  :root body :is(.prose, .study, article) > p:not([class]) { font-size: var(--kd-body); }
+}
+/* /kd:type */
+@media screen {
+  :root body .directory .heading h1, :root body main > .heading h1,
+  :root body main > section:first-child > div > h1 { font-size: var(--kd-title); }
+  :root body .nav a { font-size: var(--kd-nav); font-weight: 500; }
+  :root body .tabs > button { line-height: 1.4; flex: none; }
+  :root body .ds-card, :root body p.sub, :root body .sec p.help { font-size: var(--kd-data); }
+  :root body .dash-head p.sub { font-size: var(--kd-lead); }
+  :root body main > section > div > h2, :root body .directory section > h2 { font-size: var(--kd-section); font-weight: 600; }
+  :root body .nav, :root body header nav { min-width: 0; }
+  :root body .side .nav a { min-width: 0; padding-inline: 3px; }
+
+}
