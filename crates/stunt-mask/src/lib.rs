@@ -448,7 +448,7 @@ pub mod check {
         d.len() == 11 && s.len() == 11 && d[0] != 0 && tckn_digits(&d[..9]) == (d[9], d[10])
     }
 
-    /// `local@domain.tld` with no spaces.
+    /// `local@example.test` with no spaces.
     pub fn email(s: &str) -> bool {
         let Some((local, domain)) = s.split_once('@') else { return false };
         !local.is_empty()
