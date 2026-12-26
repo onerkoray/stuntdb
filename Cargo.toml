@@ -33,10 +33,10 @@ tiberius = { version = "0.13", default-features = false, features = ["tds73", "r
 tokio-util = { version = "0.7", features = ["compat"] }
 
 # trueup supplies connections, catalogs, write ordering and SQL rendering.
-trueup-core = { version = "=0.8.0" }
-trueup-plan = { version = "=0.8.0" }
-trueup-sql = { version = "=0.8.0" }
-trueup-connect = { version = "=0.8.0", default-features = false, features = ["sqlite"] }
+trueup-core = { version = "=0.8.2" }
+trueup-plan = { version = "=0.8.2" }
+trueup-sql = { version = "=0.8.2" }
+trueup-connect = { version = "=0.8.2", default-features = false, features = ["sqlite"] }
 
 stunt-core = { path = "crates/stunt-core", version = "0.6.0" }
 stunt-mask = { path = "crates/stunt-mask", version = "0.6.0" }
