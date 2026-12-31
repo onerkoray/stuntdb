@@ -6,6 +6,10 @@ authors:
   - family-names: "Öner"
     given-names: "Koray"
     orcid: "https://orcid.org/0009-0005-8730-3577"
+doi: "10.5281/zenodo.25832455"
+version: "0.6.0"
+date-released: "2026-12-09"
+commit: "c433391fa012a15000fcaf8f206143308efb1a78"
 repository-code: "https://github.com/onerkoray/stuntdb"
 url: "https://stunt.korayoner.dev/"
 license: Apache-2.0

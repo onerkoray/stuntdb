@@ -11,6 +11,8 @@ Stunt copies a small, referentially complete slice of a production database into
 
 [Türkçe](README.tr.md)
 
+[Cite v0.6.0](CITATION.cff) · [DOI 10.5281/zenodo.25832455](https://doi.org/10.5281/zenodo.25832455)
+
 ```console
 $ export STUNT_KEY=...            # masking key, kept in your secret store
 $ stunt run -c stunt.toml --report report.json
